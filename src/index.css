@@ -1,0 +1,1234 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #07090f;
+    color: #f8fafc;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+}
+
+/* Safe area helpers for CipherOne shell & Master Hub */
+.cipherone-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.cipherone-safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.mod-genx {
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+}
+
+.mod-genx.genx-safe-pad {
+  padding-top: 0.75rem;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.85rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.85rem, env(safe-area-inset-right, 0px));
+}
+
+.mod-pass {
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+}
+
+/* =====================================================================
+   MODULE 1: CIPHERVAULT FORTRESS (SCOPED UNDER .mod-vault)
+   ===================================================================== */
+  .mod-vault,
+  .mod-vault[data-vault-theme="neon-cyber"] {
+    --background: 226 56% 6%;
+    --foreground: 204 40% 95%;
+    --card: 225 46% 10%;
+    --card-foreground: 204 40% 95%;
+    --primary: 187 100% 50%;
+    --primary-foreground: 226 60% 6%;
+    --secondary: 228 36% 16%;
+    --secondary-foreground: 204 35% 92%;
+    --muted: 228 34% 14%;
+    --muted-foreground: 215 24% 64%;
+    --accent: 224 44% 18%;
+    --accent-foreground: 187 100% 72%;
+    --destructive: 350 84% 58%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 224 38% 19%;
+    --input: 224 38% 22%;
+    --ring: 187 100% 50%;
+    --radius: 0.65rem;
+    --glass-bg: 226 52% 8%;
+  }
+
+  .mod-vault[data-vault-theme="obsidian-dark"] {
+    --background: 222 28% 8%;
+    --foreground: 210 20% 94%;
+    --card: 222 24% 11%;
+    --card-foreground: 210 20% 94%;
+    --primary: 210 25% 92%;
+    --primary-foreground: 222 28% 10%;
+    --secondary: 222 18% 16%;
+    --secondary-foreground: 210 20% 90%;
+    --muted: 222 18% 15%;
+    --muted-foreground: 215 14% 62%;
+    --accent: 217 24% 19%;
+    --accent-foreground: 210 20% 96%;
+    --destructive: 0 68% 52%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 220 16% 20%;
+    --input: 220 16% 22%;
+    --ring: 212 84% 60%;
+    --radius: 0.65rem;
+    --glass-bg: 222 26% 10%;
+  }
+
+  .mod-vault[data-vault-theme="midnight-blue"] {
+    --background: 224 46% 9%;
+    --foreground: 213 31% 94%;
+    --card: 224 42% 12%;
+    --card-foreground: 213 31% 94%;
+    --primary: 213 88% 64%;
+    --primary-foreground: 224 48% 9%;
+    --secondary: 224 34% 18%;
+    --secondary-foreground: 213 31% 92%;
+    --muted: 224 32% 16%;
+    --muted-foreground: 216 20% 64%;
+    --accent: 222 38% 21%;
+    --accent-foreground: 213 31% 96%;
+    --destructive: 0 68% 54%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 223 30% 22%;
+    --input: 223 30% 24%;
+    --ring: 213 92% 66%;
+    --radius: 0.65rem;
+    --glass-bg: 224 44% 11%;
+  }
+
+  .mod-vault[data-vault-theme="oled-black"] {
+    --background: 0 0% 0%;
+    --foreground: 0 0% 94%;
+    --card: 0 0% 5%;
+    --card-foreground: 0 0% 94%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 4%;
+    --secondary: 0 0% 11%;
+    --secondary-foreground: 0 0% 90%;
+    --muted: 0 0% 9%;
+    --muted-foreground: 0 0% 60%;
+    --accent: 0 0% 14%;
+    --accent-foreground: 0 0% 96%;
+    --destructive: 0 70% 52%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 16%;
+    --input: 0 0% 18%;
+    --ring: 210 90% 62%;
+    --radius: 0.65rem;
+    --glass-bg: 0 0% 4%;
+  }
+
+  .mod-vault[data-vault-theme="emerald"] {
+    --background: 162 28% 7%;
+    --foreground: 155 20% 93%;
+    --card: 162 24% 10%;
+    --card-foreground: 155 20% 93%;
+    --primary: 158 64% 46%;
+    --primary-foreground: 162 36% 7%;
+    --secondary: 162 20% 15%;
+    --secondary-foreground: 155 20% 90%;
+    --muted: 162 18% 14%;
+    --muted-foreground: 160 12% 62%;
+    --accent: 162 24% 18%;
+    --accent-foreground: 155 20% 96%;
+    --destructive: 0 68% 52%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 162 18% 20%;
+    --input: 162 18% 22%;
+    --ring: 158 68% 50%;
+    --radius: 0.65rem;
+    --glass-bg: 162 26% 9%;
+  }
+
+  .mod-vault[data-vault-theme="crimson-sentinel"] {
+    --background: 342 26% 7%;
+    --foreground: 345 18% 94%;
+    --card: 342 22% 11%;
+    --card-foreground: 345 18% 94%;
+    --primary: 349 89% 60%;
+    --primary-foreground: 0 0% 99%;
+    --secondary: 342 18% 17%;
+    --secondary-foreground: 345 18% 92%;
+    --muted: 342 16% 15%;
+    --muted-foreground: 342 12% 64%;
+    --accent: 346 28% 20%;
+    --accent-foreground: 349 90% 76%;
+    --destructive: 0 76% 52%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 342 18% 21%;
+    --input: 342 18% 24%;
+    --ring: 349 89% 60%;
+    --radius: 0.65rem;
+    --glass-bg: 342 24% 9%;
+  }
+
+  .mod-vault[data-vault-theme="arctic-light"] {
+    --background: 214 32% 97%;
+    --foreground: 222 36% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 36% 12%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 24% 92%;
+    --secondary-foreground: 222 32% 16%;
+    --muted: 214 22% 93%;
+    --muted-foreground: 215 16% 42%;
+    --accent: 214 30% 90%;
+    --accent-foreground: 221 83% 42%;
+    --destructive: 0 74% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 214 22% 86%;
+    --input: 214 20% 82%;
+    --ring: 221 83% 53%;
+    --radius: 0.65rem;
+    --glass-bg: 214 36% 98%;
+  }
+
+  .mod-vault[data-vault-theme="nordic-paper"] {
+    --background: 40 24% 95%;
+    --foreground: 230 28% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 230 28% 14%;
+    --primary: 243 75% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 38 18% 89%;
+    --secondary-foreground: 230 26% 18%;
+    --muted: 38 16% 90%;
+    --muted-foreground: 230 12% 44%;
+    --accent: 243 32% 92%;
+    --accent-foreground: 243 75% 44%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 36 16% 84%;
+    --input: 36 16% 80%;
+    --ring: 243 75% 52%;
+    --radius: 0.65rem;
+    --glass-bg: 40 26% 96%;
+  }
+
+  .mod-vault[data-vault-theme="solar-sand"] {
+    --background: 42 46% 95%;
+    --foreground: 196 34% 16%;
+    --card: 44 60% 98%;
+    --card-foreground: 196 34% 16%;
+    --primary: 174 82% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 42 32% 89%;
+    --secondary-foreground: 196 32% 18%;
+    --muted: 42 28% 90%;
+    --muted-foreground: 196 14% 42%;
+    --accent: 174 34% 88%;
+    --accent-foreground: 174 82% 26%;
+    --destructive: 4 74% 48%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 40 26% 84%;
+    --input: 40 24% 79%;
+    --ring: 174 82% 32%;
+    --radius: 0.65rem;
+    --glass-bg: 42 48% 96%;
+  }
+
+  .mod-vault * {
+    border-color: hsl(var(--border));
+  }
+
+  .mod-vault {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .mod-vault :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+/* Restrained translucent glass: used on Sidebar, mobile bars, and Dialogs */
+.mod-vault .surface-glass {
+  background-color: hsl(var(--glass-bg) / 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Subtle cyber accent hero backdrop for dashboard header */
+.mod-vault .hero-glow {
+  background: radial-gradient(
+    ellipse 80% 60% at 10% 0%,
+    hsl(var(--primary) / 0.14),
+    transparent 70%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =====================================================================
+   MODULE 2: CIPHERPASS KDBX 4 / PQ (SCOPED UNDER .mod-pass)
+   ===================================================================== */
+
+@layer base {
+  /* =========================================================
+     DARK THEMES (5)
+     ========================================================= */
+  .mod-pass,
+  .mod-pass[data-pass-theme="obsidian-cyber"] {
+    --bg-void: #07090f;
+    --bg-obsidian: #0d111a;
+    --bg-surface: #131a26;
+    --bg-elevated: #182131;
+    --bg-input: #07090f;
+    --text-primary: #f8fafc;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --border-subtle: rgba(148, 163, 184, 0.16);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --accent-primary: #00f0ff;
+    --accent-secondary: #8b5cf6;
+    --accent-soft: rgba(0, 240, 255, 0.16);
+    --accent-glow: rgba(0, 240, 255, 0.26);
+    --btn-fg: #05070c;
+    --grid-a: rgba(0, 240, 255, 0.04);
+    --grid-b: rgba(139, 92, 246, 0.04);
+    --glass-bg: rgba(18, 26, 40, 0.62);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-specular: rgba(255, 255, 255, 0.22);
+    color-scheme: dark;
+  }
+
+  .mod-pass[data-pass-theme="ciphergenx-gold"] {
+    --bg-void: #08080a;
+    --bg-obsidian: #111115;
+    --bg-surface: #18181d;
+    --bg-elevated: #222229;
+    --bg-input: #09090c;
+    --text-primary: #fafafa;
+    --text-secondary: #d4d4d8;
+    --text-muted: #a1a1aa;
+    --border-subtle: rgba(245, 158, 11, 0.16);
+    --border-strong: rgba(245, 158, 11, 0.3);
+    --accent-primary: #f59e0b;
+    --accent-secondary: #10b981;
+    --accent-soft: rgba(245, 158, 11, 0.18);
+    --accent-glow: rgba(245, 158, 11, 0.28);
+    --btn-fg: #090704;
+    --grid-a: rgba(245, 158, 11, 0.045);
+    --grid-b: rgba(16, 185, 129, 0.04);
+    --glass-bg: rgba(24, 22, 18, 0.65);
+    --glass-border: rgba(245, 158, 11, 0.2);
+    --glass-specular: rgba(255, 232, 180, 0.2);
+    color-scheme: dark;
+  }
+
+  .mod-pass[data-pass-theme="synthwave-crimson"] {
+    --bg-void: #0a0510;
+    --bg-obsidian: #13091f;
+    --bg-surface: #1b0e2b;
+    --bg-elevated: #26153b;
+    --bg-input: #0c0614;
+    --text-primary: #fdf4ff;
+    --text-secondary: #e2d4f0;
+    --text-muted: #b09bc4;
+    --border-subtle: rgba(255, 46, 147, 0.18);
+    --border-strong: rgba(255, 46, 147, 0.34);
+    --accent-primary: #ff2e93;
+    --accent-secondary: #00f0ff;
+    --accent-soft: rgba(255, 46, 147, 0.18);
+    --accent-glow: rgba(255, 46, 147, 0.3);
+    --btn-fg: #ffffff;
+    --grid-a: rgba(255, 46, 147, 0.05);
+    --grid-b: rgba(0, 240, 255, 0.04);
+    --glass-bg: rgba(28, 13, 44, 0.62);
+    --glass-border: rgba(255, 120, 195, 0.22);
+    --glass-specular: rgba(255, 255, 255, 0.2);
+    color-scheme: dark;
+  }
+
+  .mod-pass[data-pass-theme="matrix-stealth"] {
+    --bg-void: #030805;
+    --bg-obsidian: #07120c;
+    --bg-surface: #0c1d13;
+    --bg-elevated: #12291c;
+    --bg-input: #040b07;
+    --text-primary: #ecfdf5;
+    --text-secondary: #bbf7d0;
+    --text-muted: #86b89a;
+    --border-subtle: rgba(0, 255, 136, 0.16);
+    --border-strong: rgba(0, 255, 136, 0.3);
+    --accent-primary: #00ff88;
+    --accent-secondary: #06b6d4;
+    --accent-soft: rgba(0, 255, 136, 0.16);
+    --accent-glow: rgba(0, 255, 136, 0.26);
+    --btn-fg: #031109;
+    --grid-a: rgba(0, 255, 136, 0.045);
+    --grid-b: rgba(6, 182, 212, 0.035);
+    --glass-bg: rgba(8, 25, 16, 0.66);
+    --glass-border: rgba(0, 255, 136, 0.2);
+    --glass-specular: rgba(180, 255, 220, 0.2);
+    color-scheme: dark;
+  }
+
+  .mod-pass[data-pass-theme="arctic-titanium"] {
+    --bg-void: #070d18;
+    --bg-obsidian: #0e1726;
+    --bg-surface: #152236;
+    --bg-elevated: #1d2e47;
+    --bg-input: #09101d;
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --border-subtle: rgba(56, 189, 248, 0.18);
+    --border-strong: rgba(56, 189, 248, 0.32);
+    --accent-primary: #38bdf8;
+    --accent-secondary: #818cf8;
+    --accent-soft: rgba(56, 189, 248, 0.16);
+    --accent-glow: rgba(56, 189, 248, 0.28);
+    --btn-fg: #050d1a;
+    --grid-a: rgba(56, 189, 248, 0.045);
+    --grid-b: rgba(129, 140, 248, 0.04);
+    --glass-bg: rgba(18, 30, 50, 0.64);
+    --glass-border: rgba(148, 210, 255, 0.2);
+    --glass-specular: rgba(255, 255, 255, 0.22);
+    color-scheme: dark;
+  }
+
+  /* =========================================================
+     LIGHT THEMES (4)
+     ========================================================= */
+  .mod-pass[data-pass-theme="porcelain-daylight"] {
+    --bg-void: #f1f5f9;
+    --bg-obsidian: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-elevated: #e8eef6;
+    --bg-input: #f8fafc;
+    --text-primary: #0f172a;
+    --text-secondary: #334155;
+    --text-muted: #64748b;
+    --border-subtle: rgba(15, 23, 42, 0.1);
+    --border-strong: rgba(37, 99, 235, 0.26);
+    --accent-primary: #2563eb;
+    --accent-secondary: #6366f1;
+    --accent-soft: rgba(37, 99, 235, 0.14);
+    --accent-glow: rgba(37, 99, 235, 0.22);
+    --btn-fg: #ffffff;
+    --grid-a: rgba(37, 99, 235, 0.05);
+    --grid-b: rgba(99, 102, 241, 0.04);
+    --glass-bg: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.82);
+    --glass-specular: rgba(255, 255, 255, 0.95);
+    color-scheme: light;
+  }
+
+  .mod-pass[data-pass-theme="paper-sage"] {
+    --bg-void: #eff4f0;
+    --bg-obsidian: #fafdfb;
+    --bg-surface: #ffffff;
+    --bg-elevated: #e3ece5;
+    --bg-input: #f5f9f6;
+    --text-primary: #10241b;
+    --text-secondary: #2d4a3d;
+    --text-muted: #567365;
+    --border-subtle: rgba(16, 36, 27, 0.1);
+    --border-strong: rgba(5, 150, 105, 0.28);
+    --accent-primary: #059669;
+    --accent-secondary: #0d9488;
+    --accent-soft: rgba(5, 150, 105, 0.14);
+    --accent-glow: rgba(5, 150, 105, 0.22);
+    --btn-fg: #ffffff;
+    --grid-a: rgba(5, 150, 105, 0.05);
+    --grid-b: rgba(13, 148, 136, 0.04);
+    --glass-bg: rgba(255, 255, 255, 0.74);
+    --glass-border: rgba(255, 255, 255, 0.85);
+    --glass-specular: rgba(255, 255, 255, 0.96);
+    color-scheme: light;
+  }
+
+  .mod-pass[data-pass-theme="solar-sand"] {
+    --bg-void: #f6f0e6;
+    --bg-obsidian: #fffdf9;
+    --bg-surface: #fffdf9;
+    --bg-elevated: #eee4d4;
+    --bg-input: #faf6ef;
+    --text-primary: #1f1710;
+    --text-secondary: #4a3b2c;
+    --text-muted: #786552;
+    --border-subtle: rgba(66, 44, 22, 0.11);
+    --border-strong: rgba(217, 119, 6, 0.3);
+    --accent-primary: #c26a04;
+    --accent-secondary: #ea580c;
+    --accent-soft: rgba(217, 119, 6, 0.15);
+    --accent-glow: rgba(217, 119, 6, 0.22);
+    --btn-fg: #ffffff;
+    --grid-a: rgba(217, 119, 6, 0.055);
+    --grid-b: rgba(234, 88, 12, 0.04);
+    --glass-bg: rgba(255, 252, 245, 0.74);
+    --glass-border: rgba(255, 255, 255, 0.86);
+    --glass-specular: rgba(255, 255, 255, 0.96);
+    color-scheme: light;
+  }
+
+  .mod-pass[data-pass-theme="nordic-frost"] {
+    --bg-void: #ebf1f8;
+    --bg-obsidian: #f9fbfe;
+    --bg-surface: #ffffff;
+    --bg-elevated: #dfe8f3;
+    --bg-input: #f3f7fc;
+    --text-primary: #0f1b2d;
+    --text-secondary: #334963;
+    --text-muted: #5d7490;
+    --border-subtle: rgba(15, 27, 45, 0.1);
+    --border-strong: rgba(2, 132, 199, 0.28);
+    --accent-primary: #0284c7;
+    --accent-secondary: #7c3aed;
+    --accent-soft: rgba(2, 132, 199, 0.14);
+    --accent-glow: rgba(2, 132, 199, 0.22);
+    --btn-fg: #ffffff;
+    --grid-a: rgba(2, 132, 199, 0.05);
+    --grid-b: rgba(124, 58, 237, 0.04);
+    --glass-bg: rgba(255, 255, 255, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.86);
+    --glass-specular: rgba(255, 255, 255, 0.96);
+    color-scheme: light;
+  }
+}
+
+.mod-pass .safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.mod-pass .safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* =========================================================
+   SEMANTIC APP SHELL & COMPONENT PRIMITIVES
+   ========================================================= */
+.mod-pass .app-shell {
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+}
+
+.mod-pass .app-header {
+  background-color: var(--bg-obsidian);
+  border-color: var(--border-subtle);
+}
+
+.mod-pass .app-sidebar {
+  background-color: var(--bg-obsidian);
+  border-color: var(--border-subtle);
+}
+
+.mod-pass .app-list-pane {
+  background-color: color-mix(in srgb, var(--bg-obsidian) 86%, var(--bg-void));
+  border-color: var(--border-subtle);
+}
+
+.mod-pass .app-bottom-nav {
+  background-color: var(--bg-obsidian);
+  border-color: var(--border-subtle);
+}
+
+.mod-pass .cp-input {
+  background-color: var(--bg-input);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.mod-pass .cp-input::placeholder {
+  color: var(--text-muted);
+}
+
+.mod-pass .cp-input:focus {
+  border-color: var(--accent-primary);
+}
+
+.mod-pass .cyber-panel {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-surface) 94%, transparent) 0%,
+    color-mix(in srgb, var(--bg-obsidian) 98%, transparent) 100%
+  );
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 4px 24px color-mix(in srgb, var(--accent-primary) 7%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(14px);
+  border-radius: 1rem;
+  transition: border-radius 0.22s ease, box-shadow 0.22s ease, background 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.mod-pass .cyber-grid {
+  background-image:
+    linear-gradient(to right, var(--grid-a) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-b) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.mod-pass .cyber-glow {
+  box-shadow: 0 0 22px var(--accent-glow);
+}
+
+.mod-pass .cyber-btn-primary {
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%);
+  color: var(--btn-fg) !important;
+  box-shadow: 0 4px 18px var(--accent-glow);
+}
+
+.mod-pass .cyber-btn-primary:hover {
+  filter: brightness(1.07);
+}
+
+.mod-pass .cyber-accent-text {
+  color: var(--accent-primary);
+}
+
+.mod-pass .cyber-accent-border {
+  border-color: var(--accent-soft);
+}
+
+/* =========================================================
+   4 COMPLETE GUI STYLES
+   ========================================================= */
+
+/* 1. CYBER TACTICAL (Default signature HUD) */
+.mod-pass[data-pass-ui-style="cyber-tactical"] .cyber-panel {
+  border-radius: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 24%, var(--border-subtle));
+}
+
+/* 2. MATERIAL 3 (Expressive Material You) */
+.mod-pass[data-pass-ui-style="material-you"] .app-shell {
+  background-image: none;
+}
+
+.mod-pass[data-pass-ui-style="material-you"] .cyber-grid {
+  background-image: none;
+}
+
+.mod-pass[data-pass-ui-style="material-you"] .cyber-panel {
+  background: var(--bg-surface);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+  border-radius: 1.5rem;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 8px 24px rgba(0, 0, 0, 0.06);
+  backdrop-filter: none;
+}
+
+.mod-pass[data-pass-ui-style="material-you"] .cyber-btn-primary {
+  border-radius: 9999px !important;
+  background: var(--accent-primary);
+  box-shadow: 0 3px 12px var(--accent-glow);
+}
+
+.mod-pass[data-pass-ui-style="material-you"] input:not([type="checkbox"]):not([type="range"]),
+.mod-pass[data-pass-ui-style="material-you"] select,
+.mod-pass[data-pass-ui-style="material-you"] textarea {
+  border-radius: 1rem !important;
+}
+
+.mod-pass[data-pass-ui-style="material-you"] .nav-pill-active {
+  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  border-radius: 9999px;
+  padding: 0.2rem 0.9rem;
+}
+
+/* 3. LIQUID GLASS (Translucent frosted glass + specular rims + ambient backdrop) */
+.mod-pass[data-pass-ui-style="liquid-glass"] .app-shell {
+  background-image:
+    radial-gradient(circle at 12% 10%, color-mix(in srgb, var(--accent-primary) 22%, transparent) 0%, transparent 45%),
+    radial-gradient(circle at 88% 22%, color-mix(in srgb, var(--accent-secondary) 20%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 50% 92%, color-mix(in srgb, var(--accent-primary) 16%, transparent) 0%, transparent 50%);
+}
+
+.mod-pass[data-pass-ui-style="liquid-glass"] .cyber-grid {
+  background-image:
+    radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--accent-primary) 24%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 84% 82%, color-mix(in srgb, var(--accent-secondary) 22%, transparent) 0%, transparent 48%);
+}
+
+.mod-pass[data-pass-ui-style="liquid-glass"] .cyber-panel {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.4rem;
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  box-shadow:
+    0 12px 38px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.mod-pass[data-pass-ui-style="liquid-glass"] .app-header,
+.mod-pass[data-pass-ui-style="liquid-glass"] .app-sidebar,
+.mod-pass[data-pass-ui-style="liquid-glass"] .app-list-pane {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-color: var(--glass-border);
+}
+
+.mod-pass[data-pass-ui-style="liquid-glass"] .app-bottom-nav {
+  margin: 0 0.75rem calc(0.5rem + env(safe-area-inset-bottom, 0px)) 0.75rem;
+  padding-bottom: 0 !important;
+  border-radius: 1.75rem;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(28px) saturate(210%);
+  -webkit-backdrop-filter: blur(28px) saturate(210%);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 var(--glass-specular),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mod-pass .liquid-dock-slider {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  border-radius: 1.35rem;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent-primary) 26%, rgba(255, 255, 255, 0.22)) 0%,
+    color-mix(in srgb, var(--accent-secondary) 16%, rgba(255, 255, 255, 0.06)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 42%, rgba(255, 255, 255, 0.35));
+  box-shadow:
+    0 4px 16px color-mix(in srgb, var(--accent-primary) 28%, transparent),
+    inset 0 1px 1px rgba(255, 255, 255, 0.55);
+  transition: transform 0.28s cubic-bezier(0.28, 1.18, 0.42, 1);
+}
+
+.mod-pass .liquid-dock-slider.dragging {
+  transition: none;
+  transform-origin: center;
+  box-shadow:
+    0 6px 22px color-mix(in srgb, var(--accent-primary) 40%, transparent),
+    inset 0 1px 2px rgba(255, 255, 255, 0.75);
+}
+
+.mod-pass[data-pass-ui-style="liquid-glass"] .cyber-btn-primary {
+  border-radius: 1rem;
+  box-shadow:
+    0 6px 22px var(--accent-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* 4. SLIDING DECK (Editorial Swiss / Linear flat architecture + fluid slide motion) */
+@keyframes deckSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.mod-pass[data-pass-ui-style="minimal-sliding"] .cyber-grid {
+  background-image: none;
+}
+
+.mod-pass[data-pass-ui-style="minimal-sliding"] .cyber-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  box-shadow: none;
+  backdrop-filter: none;
+  animation: deckSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mod-pass[data-pass-ui-style="minimal-sliding"] .deck-animate {
+  animation: deckSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mod-pass[data-pass-ui-style="minimal-sliding"] .cyber-btn-primary {
+  border-radius: 0.65rem;
+  box-shadow: none;
+}
+
+/* =========================================================
+   LIGHT MODE HIGH-CONTRAST SEMANTIC ADAPTATION
+   Guarantees every component stays crisp & legible in all 4 light themes
+   ========================================================= */
+.mod-pass[data-pass-mode="light"] .bg-\[\#07090F\],
+.mod-pass[data-pass-mode="light"] .bg-\[\#07090F\]\/80,
+.mod-pass[data-pass-mode="light"] .bg-\[\#07090F\]\/85,
+.mod-pass[data-pass-mode="light"] .bg-\[\#07090F\]\/90 {
+  background-color: var(--bg-input) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .bg-\[\#0D111A\],
+.mod-pass[data-pass-mode="light"] .bg-\[\#0D111A\]\/95,
+.mod-pass[data-pass-mode="light"] .bg-\[\#0A0E16\],
+.mod-pass[data-pass-mode="light"] .bg-\[\#0B0F17\] {
+  background-color: var(--bg-obsidian) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .bg-slate-900,
+.mod-pass[data-pass-mode="light"] .bg-slate-900\/90 {
+  background-color: var(--bg-elevated) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .bg-slate-800,
+.mod-pass[data-pass-mode="light"] .bg-slate-800\/90,
+.mod-pass[data-pass-mode="light"] .bg-slate-800\/80 {
+  background-color: var(--bg-elevated) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-700:hover,
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-800:hover,
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-800\/70:hover,
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-800\/60:hover,
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-800\/50:hover,
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-800\/40:hover,
+.mod-pass[data-pass-mode="light"] .hover\:bg-slate-900:hover {
+  background-color: color-mix(in srgb, var(--accent-primary) 10%, var(--bg-elevated)) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .border-slate-800,
+.mod-pass[data-pass-mode="light"] .border-slate-800\/90,
+.mod-pass[data-pass-mode="light"] .border-slate-800\/80,
+.mod-pass[data-pass-mode="light"] .divide-slate-800\/60 > :not(:last-child) {
+  border-color: var(--border-subtle) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .border-slate-700,
+.mod-pass[data-pass-mode="light"] .border-slate-700\/80,
+.mod-pass[data-pass-mode="light"] .border-slate-600 {
+  border-color: var(--border-strong) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-white {
+  color: var(--text-primary) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .cyber-btn-primary,
+.mod-pass[data-pass-mode="light"] .cyber-btn-primary * {
+  color: var(--btn-fg) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-slate-100,
+.mod-pass[data-pass-mode="light"] .text-slate-200 {
+  color: var(--text-primary) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-slate-300 {
+  color: var(--text-secondary) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-slate-400,
+.mod-pass[data-pass-mode="light"] .text-slate-500,
+.mod-pass[data-pass-mode="light"] .text-slate-600 {
+  color: var(--text-muted) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-cyan-200,
+.mod-pass[data-pass-mode="light"] .text-cyan-300,
+.mod-pass[data-pass-mode="light"] .text-cyan-400 {
+  color: var(--accent-primary) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-violet-200,
+.mod-pass[data-pass-mode="light"] .text-violet-300,
+.mod-pass[data-pass-mode="light"] .text-violet-400 {
+  color: #6d28d9 !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-emerald-200,
+.mod-pass[data-pass-mode="light"] .text-emerald-300,
+.mod-pass[data-pass-mode="light"] .text-emerald-400 {
+  color: #047857 !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-amber-100,
+.mod-pass[data-pass-mode="light"] .text-amber-200,
+.mod-pass[data-pass-mode="light"] .text-amber-300,
+.mod-pass[data-pass-mode="light"] .text-amber-400 {
+  color: #b45309 !important;
+}
+
+.mod-pass[data-pass-mode="light"] .text-rose-200,
+.mod-pass[data-pass-mode="light"] .text-rose-300,
+.mod-pass[data-pass-mode="light"] .text-rose-400 {
+  color: #be123c !important;
+}
+
+.mod-pass[data-pass-mode="light"] .bg-cyan-500\/15,
+.mod-pass[data-pass-mode="light"] .bg-cyan-500\/10,
+.mod-pass[data-pass-mode="light"] .bg-cyan-500\/5 {
+  background-color: var(--accent-soft) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .border-cyan-400\/50,
+.mod-pass[data-pass-mode="light"] .border-cyan-400\/40,
+.mod-pass[data-pass-mode="light"] .border-cyan-400\/35,
+.mod-pass[data-pass-mode="light"] .border-cyan-400\/30,
+.mod-pass[data-pass-mode="light"] .border-cyan-400\/25,
+.mod-pass[data-pass-mode="light"] .border-cyan-500\/30,
+.mod-pass[data-pass-mode="light"] .border-cyan-500\/25 {
+  border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent) !important;
+}
+
+.mod-pass[data-pass-mode="light"] .bg-slate-700\/60 {
+  background-color: var(--accent-soft) !important;
+}
+
+.mod-pass[data-pass-mode="light"] select option {
+  background-color: var(--bg-obsidian);
+  color: var(--text-primary);
+}
+
+.mod-pass ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.mod-pass ::-webkit-scrollbar-track {
+  background: var(--bg-void);
+}
+.mod-pass ::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+.mod-pass ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-primary);
+}
+
+/* =====================================================================
+   MODULE 3: CIPHERGENX CSPRNG (SCOPED UNDER .mod-genx)
+   ===================================================================== */
+
+.mod-genx,
+.mod-genx[data-genx-theme="obsidian"] {
+  --bg-base: #07090e;
+  --bg-panel: #0d111a;
+  --bg-elevated: #131926;
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-accent: rgba(0, 240, 255, 0.35);
+  --accent: #00f0ff;
+  --accent-secondary: #10b981;
+  --accent-glow: rgba(0, 240, 255, 0.16);
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+}
+
+.mod-genx[data-genx-theme="violet"] {
+  --bg-base: #090611;
+  --bg-panel: #120d1f;
+  --bg-elevated: #1b132e;
+  --border-subtle: rgba(168, 85, 247, 0.18);
+  --border-accent: rgba(168, 85, 247, 0.45);
+  --accent: #c084fc;
+  --accent-secondary: #ec4899;
+  --accent-glow: rgba(168, 85, 247, 0.18);
+  --text-primary: #f5f3ff;
+  --text-muted: #a78bfa;
+}
+
+.mod-genx[data-genx-theme="matrix"] {
+  --bg-base: #040805;
+  --bg-panel: #09120b;
+  --bg-elevated: #0f1d12;
+  --border-subtle: rgba(34, 197, 94, 0.18);
+  --border-accent: rgba(34, 197, 94, 0.45);
+  --accent: #22c55e;
+  --accent-secondary: #84cc16;
+  --accent-glow: rgba(34, 197, 94, 0.16);
+  --text-primary: #ecfdf5;
+  --text-muted: #86efac;
+}
+
+.mod-genx[data-genx-theme="amber"] {
+  --bg-base: #0b0907;
+  --bg-panel: #15110d;
+  --bg-elevated: #201912;
+  --border-subtle: rgba(245, 158, 11, 0.18);
+  --border-accent: rgba(245, 158, 11, 0.45);
+  --accent: #f59e0b;
+  --accent-secondary: #fb923c;
+  --accent-glow: rgba(245, 158, 11, 0.16);
+  --text-primary: #fffbeb;
+  --text-muted: #fcd34d;
+}
+
+.mod-genx[data-genx-theme="ios-light"] {
+  --bg-base: #f2f5fa;
+  --bg-panel: rgba(255, 255, 255, 0.92);
+  --bg-elevated: #eef2f8;
+  --border-subtle: rgba(15, 23, 42, 0.1);
+  --border-accent: rgba(0, 122, 255, 0.38);
+  --accent: #007aff;
+  --accent-secondary: #0284c7;
+  --accent-glow: rgba(0, 122, 255, 0.12);
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+}
+
+.mod-genx[data-genx-theme="cyber-light"] {
+  --bg-base: #eef4f5;
+  --bg-panel: rgba(255, 255, 255, 0.94);
+  --bg-elevated: #e6eff2;
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-accent: rgba(13, 148, 136, 0.42);
+  --accent: #0d9488;
+  --accent-secondary: #4f46e5;
+  --accent-glow: rgba(13, 148, 136, 0.14);
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+}
+
+
+.mod-genx .cyber-bg {
+  background:
+    radial-gradient(circle at 12% 0%, var(--accent-glow), transparent 42%),
+    radial-gradient(circle at 88% 10%, rgba(16, 185, 129, 0.08), transparent 36%),
+    var(--bg-base);
+}
+
+.mod-genx .cyber-panel {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.mod-genx .cyber-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.mod-genx .cyber-accent-ring {
+  border-color: var(--border-accent);
+  box-shadow: 0 0 24px var(--accent-glow);
+}
+
+/* Light-theme high-contrast refinements (iOS Frost Light & Cyber Daylight) */
+.mod-genx[data-genx-theme="ios-light"] .cyber-panel,
+.mod-genx[data-genx-theme="cyber-light"] .cyber-panel {
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(16px);
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-white,
+.mod-genx[data-genx-theme="cyber-light"] .text-white,
+.mod-genx[data-genx-theme="ios-light"] .text-slate-100,
+.mod-genx[data-genx-theme="cyber-light"] .text-slate-100,
+.mod-genx[data-genx-theme="ios-light"] .text-slate-200,
+.mod-genx[data-genx-theme="cyber-light"] .text-slate-200 {
+  color: #0f172a;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-slate-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-slate-300 {
+  color: #334155;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-slate-400,
+.mod-genx[data-genx-theme="cyber-light"] .text-slate-400 {
+  color: #475569;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-slate-500,
+.mod-genx[data-genx-theme="cyber-light"] .text-slate-500 {
+  color: #64748b;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-cyan-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-cyan-300,
+.mod-genx[data-genx-theme="ios-light"] .text-cyan-200,
+.mod-genx[data-genx-theme="cyber-light"] .text-cyan-200 {
+  color: #0284c7;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-amber-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-amber-300 {
+  color: #b45309;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-emerald-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-emerald-300 {
+  color: #047857;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-rose-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-rose-300,
+.mod-genx[data-genx-theme="ios-light"] .text-rose-200,
+.mod-genx[data-genx-theme="cyber-light"] .text-rose-200 {
+  color: #be123c;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-purple-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-purple-300 {
+  color: #7e22ce;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .text-sky-300,
+.mod-genx[data-genx-theme="cyber-light"] .text-sky-300 {
+  color: #0369a1;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .bg-slate-900,
+.mod-genx[data-genx-theme="cyber-light"] .bg-slate-900,
+.mod-genx[data-genx-theme="ios-light"] .bg-slate-900\/70,
+.mod-genx[data-genx-theme="cyber-light"] .bg-slate-900\/70,
+.mod-genx[data-genx-theme="ios-light"] .bg-slate-900\/60,
+.mod-genx[data-genx-theme="cyber-light"] .bg-slate-900\/60,
+.mod-genx[data-genx-theme="ios-light"] .bg-slate-900\/40,
+.mod-genx[data-genx-theme="cyber-light"] .bg-slate-900\/40,
+.mod-genx[data-genx-theme="ios-light"] .bg-slate-950\/40,
+.mod-genx[data-genx-theme="cyber-light"] .bg-slate-950\/40 {
+  background-color: #e2e8f0;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .bg-rose-950\/20,
+.mod-genx[data-genx-theme="cyber-light"] .bg-rose-950\/20,
+.mod-genx[data-genx-theme="ios-light"] .bg-rose-950\/30,
+.mod-genx[data-genx-theme="cyber-light"] .bg-rose-950\/30 {
+  background-color: rgba(244, 63, 94, 0.08);
+}
+
+.mod-genx[data-genx-theme="ios-light"] .bg-black\/20,
+.mod-genx[data-genx-theme="cyber-light"] .bg-black\/20 {
+  background-color: rgba(255, 255, 255, 0.72);
+}
+
+.mod-genx[data-genx-theme="ios-light"] .bg-slate-800,
+.mod-genx[data-genx-theme="cyber-light"] .bg-slate-800 {
+  background-color: #cbd5e1;
+}
+
+.mod-genx[data-genx-theme="ios-light"] .border-slate-800,
+.mod-genx[data-genx-theme="cyber-light"] .border-slate-800,
+.mod-genx[data-genx-theme="ios-light"] .border-slate-800\/80,
+.mod-genx[data-genx-theme="cyber-light"] .border-slate-800\/80,
+.mod-genx[data-genx-theme="ios-light"] .border-slate-700\/80,
+.mod-genx[data-genx-theme="cyber-light"] .border-slate-700\/80,
+.mod-genx[data-genx-theme="ios-light"] .border-slate-700\/70,
+.mod-genx[data-genx-theme="cyber-light"] .border-slate-700\/70,
+.mod-genx[data-genx-theme="ios-light"] .border-slate-700\/60,
+.mod-genx[data-genx-theme="cyber-light"] .border-slate-700\/60 {
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+.mod-genx[data-genx-theme="ios-light"] .bg-white\/15,
+.mod-genx[data-genx-theme="cyber-light"] .bg-white\/15 {
+  background-color: rgba(0, 122, 255, 0.14);
+}
+
+.mod-genx[data-genx-theme="ios-light"] .btn-accent-text,
+.mod-genx[data-genx-theme="cyber-light"] .btn-accent-text {
+  color: #ffffff;
+}
+
+.mod-genx .btn-accent-text {
+  color: #020617;
+}
+
+.mod-genx .font-mono-secret {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+  font-variant-ligatures: none;
+}
+
+.mod-genx input[type="range"].cyber-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.28);
+  outline: none;
+}
+
+.mod-genx input[type="range"].cyber-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--bg-base);
+  box-shadow: 0 0 12px var(--accent-glow);
+  cursor: pointer;
+}
+
+.mod-genx input[type="range"].cyber-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--bg-base);
+  box-shadow: 0 0 12px var(--accent-glow);
+  cursor: pointer;
+}
+
+@keyframes pulse-shield {
+  0%, 100% {
+    box-shadow: 0 0 28px var(--accent-glow), 0 0 60px rgba(0, 240, 255, 0.12);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 42px var(--accent-glow), 0 0 85px rgba(236, 72, 153, 0.18);
+    transform: scale(1.025);
+  }
+}
+
+.mod-genx .shield-halo {
+  animation: pulse-shield 3.2s ease-in-out infinite;
+}
+
+/* Safe area insets for iOS / Android notched screens */
+.mod-genx .safe-area-pad {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}

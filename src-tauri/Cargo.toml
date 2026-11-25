@@ -1,0 +1,38 @@
+[package]
+name = "cipherone"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "CipherOne — Unified Offline-First Cybersecurity Master App (CipherVault Fortress + CipherPass KDBX4/PQ + CipherGenX)"
+
+[lib]
+name = "cipherone_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+ciphergen-core = { path = "../crates/ciphergen-core" }
+cipherpass-core = { path = "../crates/cipherpass-core" }
+cvz-core = { path = "../crates/cvz-core" }
+dirs = "5"
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "net", "io-util", "macros"] }
+uuid.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-biometric = "2"

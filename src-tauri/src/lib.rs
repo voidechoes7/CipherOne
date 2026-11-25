@@ -1,0 +1,205 @@
+#![forbid(unsafe_code)]
+
+pub mod genx;
+pub mod pass;
+pub mod vault;
+
+use std::sync::Arc;
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+
+use pass::PassSharedState;
+use vault::state::VaultAppState;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CipherOneSecurityStatus {
+    pub vault_unlocked_count: usize,
+    pub pass_unlocked: bool,
+}
+
+#[tauri::command]
+fn cipherone_security_status(
+    vault_state: State<'_, VaultAppState>,
+    pass_state: State<'_, Arc<PassSharedState>>,
+) -> CipherOneSecurityStatus {
+    CipherOneSecurityStatus {
+        vault_unlocked_count: vault_state.unlocked_count(),
+        pass_unlocked: pass_state.is_unlocked(),
+    }
+}
+
+#[tauri::command]
+fn cipherone_lock_all(
+    app: AppHandle,
+    vault_state: State<'_, VaultAppState>,
+    pass_state: State<'_, Arc<PassSharedState>>,
+) -> CipherOneSecurityStatus {
+    let locked_vaults = vault_state.lock_all();
+    if !locked_vaults.is_empty() {
+        let _ = app.emit("vault:auto-locked", locked_vaults);
+    }
+    let _ = pass_state.lock_and_zeroize(&app);
+    let _ = app.clipboard().clear();
+    CipherOneSecurityStatus {
+        vault_unlocked_count: 0,
+        pass_unlocked: false,
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let vault_state = VaultAppState::new();
+    let pass_state = Arc::new(PassSharedState::new());
+    let pass_setup_state = Arc::clone(&pass_state);
+
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_clipboard_manager::init());
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let builder = builder.plugin(tauri_plugin_biometric::init());
+
+    builder
+        .manage(vault_state)
+        .manage(pass_state)
+        .setup(move |app| {
+            let handle = app.handle().clone();
+
+            // Initialize isolated per-module storage directories under app_local_data_dir:
+            //   app_local_data_dir/ciphervault/
+            //   app_local_data_dir/cipherpass/
+            //   app_local_data_dir/ciphergenx/
+            if let Ok(base) = app
+                .path()
+                .app_local_data_dir()
+                .or_else(|_| app.path().app_data_dir())
+            {
+                let vault_dir = base.join("ciphervault");
+                let _ = std::fs::create_dir_all(&vault_dir);
+                vault::registry::init_base_dir(vault_dir);
+
+                let pass_dir = base.join("cipherpass");
+                let _ = std::fs::create_dir_all(&pass_dir);
+
+                let genx_dir = base.join("ciphergenx");
+                let _ = std::fs::create_dir_all(&genx_dir);
+            }
+
+            let vault_bg = app.state::<VaultAppState>().inner().clone();
+            vault::state::spawn_autolock_task(handle.clone(), vault_bg);
+            pass::start_background_tasks(handle, pass_setup_state);
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // Unified CipherOne master security commands
+            cipherone_security_status,
+            cipherone_lock_all,
+            // CipherVault (Fortress — full version, no trial/access gate)
+            vault::commands::vault_default_vault_path,
+            vault::commands::vault_default_export_dir,
+            vault::commands::vault_list_vaults,
+            vault::commands::vault_create_vault,
+            vault::commands::vault_register_existing_vault,
+            vault::commands::vault_remove_vault_entry,
+            vault::commands::vault_unlock_vault,
+            vault::commands::vault_unlock_vault_with_recovery,
+            vault::commands::vault_reset_password_with_recovery,
+            vault::commands::vault_change_vault_password,
+            vault::commands::vault_lock_vault,
+            vault::commands::vault_lock_all_vaults,
+            vault::commands::vault_mount_vault,
+            vault::commands::vault_unmount_vault,
+            vault::commands::vault_get_mount_info,
+            vault::commands::vault_reveal_mount,
+            vault::commands::vault_list_dir,
+            vault::commands::vault_create_dir,
+            vault::commands::vault_import_file,
+            vault::commands::vault_import_paths,
+            vault::commands::vault_export_file,
+            vault::commands::vault_export_dir,
+            vault::commands::vault_preview_file,
+            vault::commands::vault_rename_entry,
+            vault::commands::vault_move_entry,
+            vault::commands::vault_delete_entry,
+            vault::commands::vault_search_vault,
+            vault::commands::vault_verify_vault,
+            vault::commands::vault_get_settings,
+            vault::commands::vault_update_settings,
+            vault::commands::vault_touch_activity,
+            vault::commands::vault_encrypt_standalone_file,
+            vault::commands::vault_decrypt_standalone_file,
+            vault::commands::vault_open_cryptomator_vault,
+            vault::commands::vault_close_cryptomator_vault,
+            vault::commands::vault_list_cryptomator_dir,
+            vault::commands::vault_export_cryptomator_file,
+            // CipherPass (KDBX 4/4.1 + TOTP + NIST FIPS 203 ML-KEM-1024)
+            pass::pass_get_default_vault_dir,
+            pass::pass_get_storage_roots,
+            pass::pass_list_directory_folders,
+            pass::pass_create_directory,
+            pass::pass_list_local_vaults,
+            pass::pass_clear_recent_vaults,
+            pass::pass_get_vault_status,
+            pass::pass_create_vault,
+            pass::pass_create_vault_from_import,
+            pass::pass_open_vault,
+            pass::pass_lock_vault,
+            pass::pass_save_vault,
+            pass::pass_move_vault_to_path,
+            pass::pass_generate_keyfile_to_path,
+            pass::pass_write_text_file,
+            pass::pass_read_text_file,
+            pass::pass_list_groups,
+            pass::pass_create_group,
+            pass::pass_rename_group,
+            pass::pass_delete_group,
+            pass::pass_import_bitwarden_json_file,
+            pass::pass_import_csv_file,
+            pass::pass_import_kdbx_into_vault,
+            pass::pass_export_encrypted_json_file,
+            pass::pass_list_entries,
+            pass::pass_get_entry,
+            pass::pass_copy_entry_password,
+            pass::pass_upsert_entry,
+            pass::pass_delete_entry,
+            pass::pass_restore_entry,
+            pass::pass_empty_recycle_bin,
+            pass::pass_toggle_favorite,
+            pass::pass_get_totp_code,
+            pass::pass_get_entry_totp_code,
+            pass::pass_generate_password_cmd,
+            pass::pass_generate_passphrase_cmd,
+            pass::pass_evaluate_password_cmd,
+            pass::pass_copy_secret_with_auto_clear,
+            pass::pass_clear_clipboard_now,
+            pass::pass_update_security_settings,
+            pass::pass_change_master_credentials,
+            pass::pass_run_security_audit_cmd,
+            pass::pass_export_vault_backup,
+            pass::pass_generate_pq_keypair_cmd,
+            pass::pass_run_pq_self_test,
+            pass::pass_export_pq_armored_vault,
+            pass::pass_unseal_pq_armored_vault,
+            pass::pass_has_biometric_slot,
+            pass::pass_enable_biometric_unlock,
+            pass::pass_disable_biometric_unlock,
+            pass::pass_unlock_vault_biometric,
+            // CipherGenX (CSPRNG + Diceware + BIP-39 + Argon2id Stateless Vault)
+            genx::genx_generate_passwords,
+            genx::genx_generate_passphrases,
+            genx::genx_generate_pins,
+            genx::genx_generate_keys,
+            genx::genx_generate_uuids,
+            genx::genx_generate_bip39,
+            genx::genx_generate_recovery_codes,
+            genx::genx_derive_vault_password,
+            genx::genx_compute_master_fingerprint,
+            genx::genx_analyze_secret,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running CipherOne application");
+}

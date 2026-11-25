@@ -1,0 +1,9 @@
+{
+  "identifier": "mobile-biometric",
+  "description": "Native OS biometric authentication (iOS Face ID / Touch ID & Android BiometricPrompt) for CipherOne",
+  "platforms": ["android", "iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "biometric:default"
+  ]
+}

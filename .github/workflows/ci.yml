@@ -1,0 +1,56 @@
+name: CipherOne CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-cores:
+    name: Rust Cores (Format, Test & Clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy core crates (-D warnings)
+        run: cargo clippy -p cvz-core -p cipherpass-core -p ciphergen-core --all-targets -- -D warnings
+      - name: Test all 3 cryptographic core crates
+        run: cargo test -p cvz-core -p cipherpass-core -p ciphergen-core
+
+  frontend-and-workspace:
+    name: Frontend Build & Full Tauri 2 Workspace
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Linux WebKit/GTK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Install, build & test frontend
+        run: |
+          npm ci
+          npm run build
+          npm test
+      - name: Check formatting across workspace
+        run: cargo fmt --all -- --check
+      - name: Run full workspace tests
+        run: cargo test --workspace
+      - name: Clippy full workspace (-D warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
