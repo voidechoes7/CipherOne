@@ -15,9 +15,11 @@ describe("themes", () => {
     document.documentElement.removeAttribute("data-mode");
   });
 
-  it("defines all ten light, dark, and adaptive themes", () => {
+  it("defines all twelve light, dark, Liquid Glass, and adaptive themes", () => {
     const ids = THEMES.map((t) => t.id);
     expect(ids).toEqual([
+      "liquid-glass-dark",
+      "liquid-glass-light",
       "neon-cyber",
       "obsidian-dark",
       "midnight-blue",
@@ -31,7 +33,9 @@ describe("themes", () => {
     ]);
   });
 
-  it("resolves mode correctly for explicit light, dark, and system themes", () => {
+  it("resolves mode correctly for explicit light, dark, Liquid Glass, and system themes", () => {
+    expect(resolveMode("liquid-glass-dark")).toBe("dark");
+    expect(resolveMode("liquid-glass-light")).toBe("light");
     expect(resolveMode("neon-cyber")).toBe("dark");
     expect(resolveMode("obsidian-dark")).toBe("dark");
     expect(resolveMode("crimson-sentinel")).toBe("dark");

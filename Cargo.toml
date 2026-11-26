@@ -3,12 +3,13 @@ members = [
     "crates/cvz-core",
     "crates/cipherpass-core",
     "crates/ciphergen-core",
+    "crates/tauri-plugin-ios-folder",
     "src-tauri",
 ]
 resolver = "2"
 
 [workspace.package]
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 license = "LicenseRef-Proprietary"
 license-file = "LICENSE"

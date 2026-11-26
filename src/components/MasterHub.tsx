@@ -42,7 +42,6 @@ interface MasterHubProps {
   showIntro: boolean;
   onChangeLogo: (id: HubLogoId) => void;
   onChangeTheme: (id: HubThemeId) => void;
-  onToggleBiometricGate: (mod: CipherOneModule, enabled: boolean) => void;
   onToggleShowIntro: (show: boolean) => void;
   onSelectModule: (mod: CipherOneModule) => void;
   onLockAll: () => void;
@@ -59,7 +58,6 @@ export const MasterHub: React.FC<MasterHubProps> = ({
   showIntro,
   onChangeLogo,
   onChangeTheme,
-  onToggleBiometricGate,
   onToggleShowIntro,
   onSelectModule,
   onLockAll,
@@ -97,7 +95,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       name: "CipherVault",
       edition: "Fortress · Full Edition",
       subtitle:
-        "Bóveda Zero-Knowledge de carpetas y archivos en Archivos de iOS, Cryptomator Format 8, .cvxenc y motor ZIP / 7z.",
+        "Bóveda Zero-Knowledge de carpetas y archivos con selector nativo en iOS Files, Cryptomator Format 8, .cvxenc y motor ZIP / 7z.",
       logo: "/vault-logo.png",
       accentText: isLight ? "text-sky-600" : "text-cyan-300",
       accentGlow: isLight
@@ -109,14 +107,14 @@ export const MasterHub: React.FC<MasterHubProps> = ({
           : "Bloqueado",
       statusActive: vaultUnlockedCount > 0,
       icon: HardDrive,
-      chips: ["Archivos iOS", "ZIP & 7z", "Format 8", ".cvxenc", "Argon2id"],
+      chips: ["iOS Files", "ZIP & 7z", "Liquid Glass", ".cvxenc", "Argon2id"],
     },
     {
       id: "pass",
       name: "CipherPass",
       edition: "KDBX 4.1 · Post-Quantum",
       subtitle:
-        "Gestor offline de contraseñas, códigos 2FA/TOTP, carpetas dedicadas, Bitwarden y blindaje NIST FIPS 203 ML-KEM-1024.",
+        "Gestor offline de contraseñas, códigos 2FA/TOTP, carpetas dedicadas, selector de carpetas iOS, Bitwarden y ML-KEM-1024.",
       logo: "/pass-logo.png",
       accentText: isLight ? "text-violet-600" : "text-violet-300",
       accentGlow: isLight
@@ -125,7 +123,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       statusLabel: passUnlocked ? "Sesión abierta" : "Bloqueado",
       statusActive: passUnlocked,
       icon: KeyRound,
-      chips: ["KDBX 4/4.1", "ML-KEM-1024", "TOTP 2FA", "Bitwarden", "Carpetas"],
+      chips: ["KDBX 4/4.1", "ML-KEM-1024", "TOTP 2FA", "Liquid Glass", "iOS Files"],
     },
     {
       id: "genx",
@@ -141,7 +139,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       statusLabel: "Memoria RAM efímera",
       statusActive: false,
       icon: Sparkles,
-      chips: ["CSPRNG Rust", "Diceware", "BIP-39", "Argon2id", "QR Offline"],
+      chips: ["CSPRNG Rust", "Diceware", "BIP-39", "Liquid Glass", "QR Offline"],
     },
   ];
 
@@ -175,7 +173,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   Cipher<span className="hub-accent-text">One</span>
                 </h1>
                 <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
-                  v1.1.0
+                  v1.2.0
                 </span>
               </div>
               <p className="hub-muted text-xs">
@@ -196,12 +194,12 @@ export const MasterHub: React.FC<MasterHubProps> = ({
               {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
 
-            {/* Customize Hub (Logos, Liquid Glass Themes, Biometrics) */}
+            {/* Customize Hub (Logos & Liquid Glass Themes) */}
             <button
               type="button"
               onClick={() => setPrefsOpen(true)}
               className="hub-glass-pill inline-flex items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-semibold transition active:scale-95"
-              title="Logos, temas Liquid Glass y bloqueos biométricos"
+              title="Logos y temas Liquid Glass"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 hub-accent-text" />
               <span className="hidden sm:inline">Estilo</span>
@@ -247,17 +245,10 @@ export const MasterHub: React.FC<MasterHubProps> = ({
             const Icon = card.icon;
             const gateOn = biometricGates[card.id];
             return (
-              <div
+              <button
                 key={card.id}
-                role="button"
-                tabIndex={0}
+                type="button"
                 onClick={() => onSelectModule(card.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectModule(card.id);
-                  }
-                }}
                 className="hub-glass-card group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[1.85rem] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985]"
               >
                 {/* Specular glass edge highlight */}
@@ -290,32 +281,9 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      {/* Quick per-app biometric lock toggle right from the Hub */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleBiometricGate(card.id, !gateOn);
-                        }}
-                        title={
-                          gateOn
-                            ? `Desactivar bloqueo ${biometricCap.label} para ${card.name}`
-                            : `Activar bloqueo ${biometricCap.label} para ${card.name}`
-                        }
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition active:scale-90 ${
-                          gateOn
-                            ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-300 shadow-[0_0_14px_rgba(6,182,212,0.28)]"
-                            : "hub-glass-subtle opacity-75 hover:opacity-100"
-                        }`}
-                      >
-                        <BioIcon className="h-4 w-4" />
-                      </button>
-
-                      <span className="hub-glass-subtle flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition group-hover:translate-x-0.5">
-                        <ChevronRight className="h-4 w-4" />
-                      </span>
-                    </div>
+                    <span className="hub-glass-subtle flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition group-hover:translate-x-0.5">
+                      <ChevronRight className="h-4 w-4" />
+                    </span>
                   </div>
 
                   {/* Description */}
@@ -336,7 +304,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   </div>
                 </div>
 
-                {/* Card Footer Status */}
+                {/* Card Footer Status — Read-Only Biometric Indicator */}
                 <div className="relative z-10 mt-5 flex items-center justify-between border-t border-white/10 pt-3.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
@@ -355,8 +323,11 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                     </span>
 
                     {gateOn && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
-                        <Lock className="h-2.5 w-2.5" />
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-400"
+                        title={`Protegido con ${biometricCap.label} (configurado en Ajustes del módulo)`}
+                      >
+                        <BioIcon className="h-2.5 w-2.5" />
                         {biometricCap.label}
                       </span>
                     )}
@@ -369,7 +340,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                     Abrir
                   </span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </main>
@@ -386,7 +357,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
         </footer>
       </div>
 
-      {/* Liquid Glass Personalization & Security Modal */}
+      {/* Liquid Glass Personalization Modal */}
       {prefsOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 backdrop-blur-md sm:items-center"
@@ -402,7 +373,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                 <div>
                   <h2 className="text-base font-bold">Personalizar CipherOne</h2>
                   <p className="hub-muted text-[11px]">
-                    Logo de la app, temas iOS Liquid Glass y biometría por módulo
+                    Logo de la app y temas iOS Liquid Glass del Master Hub
                   </p>
                 </div>
               </div>
@@ -499,10 +470,10 @@ export const MasterHub: React.FC<MasterHubProps> = ({
               </div>
             </section>
 
-            {/* 3. Per-App Independent Biometric Lock & Splash Presentation */}
+            {/* 3. Presentation Preference & Read-Only Biometric Security Note */}
             <section className="mt-5 space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wider opacity-80">
-                Seguridad y Presentación por App
+                Presentación y Seguridad Biométrica
               </h3>
 
               <div className="hub-glass-subtle flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
@@ -531,46 +502,19 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                 </button>
               </div>
 
-              {(["vault", "pass", "genx"] as const).map((mod) => {
-                const label =
-                  mod === "vault" ? "CipherVault" : mod === "pass" ? "CipherPass" : "CipherGenX";
-                const enabled = biometricGates[mod];
-                return (
-                  <div
-                    key={mod}
-                    className="hub-glass-subtle flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <BioIcon className="h-4 w-4 hub-accent-text" />
-                      <div>
-                        <div className="text-xs font-semibold">
-                          Bloquear {label} con {biometricCap.label}
-                        </div>
-                        <div className="hub-muted text-[10px]">
-                          Solicita verificación biométrica antes de abrir el módulo
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      onClick={() => onToggleBiometricGate(mod, !enabled)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                        enabled
-                          ? "border-cyan-400/50 bg-cyan-500"
-                          : "border-white/15 bg-slate-600/50"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
-                          enabled ? "translate-x-5" : "translate-x-0.5"
-                        }`}
-                      />
-                    </button>
+              <div className="hub-glass-subtle flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[11px] leading-relaxed">
+                <BioIcon className="mt-0.5 h-4 w-4 shrink-0 hub-accent-text" />
+                <div>
+                  <div className="font-semibold">
+                    Bloqueo {biometricCap.label} protegido dentro de cada módulo
                   </div>
-                );
-              })}
+                  <p className="hub-muted mt-0.5 text-[10px]">
+                    Por seguridad, el bloqueo biométrico no puede desactivarse desde el Hub.
+                    Actívalo o revócalo dentro de <strong>Ajustes</strong> en CipherVault,
+                    CipherPass o CipherGenX previa verificación con {biometricCap.label}.
+                  </p>
+                </div>
+              </div>
             </section>
           </div>
         </div>

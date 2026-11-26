@@ -108,12 +108,14 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
       setPath(picked);
       return;
     }
-    try {
-      const autoPath = await backend.defaultVaultPath(name.trim() || "MyVault");
-      setCustomPathEdited(false);
-      setPath(autoPath);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    if (!path.trim()) {
+      try {
+        const autoPath = await backend.defaultVaultPath(name.trim() || "MyVault");
+        setCustomPathEdited(false);
+        setPath(autoPath);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     }
   };
 
@@ -295,14 +297,14 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
                   />
                   <Button type="button" variant="outline" onClick={handlePickFolder}>
                     <FolderOpen className="h-4 w-4" />
-                    {isMobile ? "Auto Path" : "Browse"}
+                    {isIOS ? "Choose Folder" : isMobile ? "Auto Path" : "Browse"}
                   </Button>
                 </div>
                 {isIOS ? (
                   <p className="text-[11px] text-primary/90">
-                    Visible in iOS Files app → On My iPhone → CipherOne → CipherVault → vaults.
-                    You can copy or back up this encrypted folder across iOS, Windows, Linux &amp;
-                    Android.
+                    Tap <strong>Choose Folder</strong> to pick any folder in iOS Files (On My
+                    iPhone, iCloud Drive, USB) or leave default under{" "}
+                    <strong>On My iPhone → CipherOne → CipherVault</strong>.
                   </p>
                 ) : isMobile ? (
                   <p className="text-[11px] text-muted-foreground">

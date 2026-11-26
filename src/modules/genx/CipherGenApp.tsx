@@ -67,6 +67,7 @@ const THEME_PREF_KEY = "cipherone_genx_theme_v1";
 export interface CipherGenModuleProps {
   isActive?: boolean;
   lockSignal?: number;
+  onBiometricLockChange?: (enabled: boolean) => void;
 }
 
 const DEFAULT_PASSWORD_CONFIG: PasswordConfig = {
@@ -139,6 +140,8 @@ function loadSavedTheme(): ThemeId {
   try {
     const saved = localStorage.getItem(THEME_PREF_KEY) as ThemeId | null;
     if (
+      saved === "liquid-dark" ||
+      saved === "liquid-light" ||
       saved === "obsidian" ||
       saved === "violet" ||
       saved === "matrix" ||
@@ -151,12 +154,13 @@ function loadSavedTheme(): ThemeId {
   } catch {
     // Ignore storage errors
   }
-  return "obsidian";
+  return "liquid-dark";
 }
 
 export function CipherGenApp({
   isActive = true,
   lockSignal = 0,
+  onBiometricLockChange,
 }: CipherGenModuleProps = {}) {
   const [theme, setTheme] = useState<ThemeId>(loadSavedTheme);
   const [unlocked, setUnlocked] = useState<boolean>(() => !getBiometricLockEnabled());
@@ -265,10 +269,22 @@ export function CipherGenApp({
     return () => controller.dispose();
   }, []);
 
-  const handleToggleBiometricLock = useCallback((enabled: boolean) => {
-    setBiometricLockState(enabled);
-    setBiometricLockEnabled(enabled);
-  }, []);
+  const handleToggleBiometricLock = useCallback(
+    (enabled: boolean) => {
+      void (async () => {
+        const res = await authenticateWithBiometrics(
+          enabled
+            ? "Confirma tu identidad para activar el bloqueo biométrico de CipherGenX"
+            : "Confirma tu identidad para desactivar el bloqueo biométrico de CipherGenX"
+        );
+        if (!res.success) return;
+        setBiometricLockState(enabled);
+        setBiometricLockEnabled(enabled);
+        onBiometricLockChange?.(enabled);
+      })();
+    },
+    [onBiometricLockChange]
+  );
 
   const handleAutoLockModeChange = useCallback((mode: AutoLockMode) => {
     setAutoLockModeState(mode);

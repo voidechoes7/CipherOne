@@ -70,6 +70,9 @@ interface Props {
   fontScale: FontScaleId;
   maskSubtitles: boolean;
   bgLockSeconds: number;
+  biometricGateEnabled?: boolean;
+  biometricLabel?: string;
+  onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
   onThemeChange: (t: ThemeId) => void;
   onUiStyleChange: (s: UiStyleId) => void;
   onFontScaleChange: (f: FontScaleId) => void;
@@ -89,6 +92,9 @@ export const SettingsView: React.FC<Props> = ({
   fontScale,
   maskSubtitles,
   bgLockSeconds,
+  biometricGateEnabled = false,
+  biometricLabel = "Face ID",
+  onToggleBiometricGate,
   onThemeChange,
   onUiStyleChange,
   onFontScaleChange,
@@ -1159,6 +1165,82 @@ export const SettingsView: React.FC<Props> = ({
                     className="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs text-rose-200 font-semibold flex items-center gap-2 transition"
                   >
                     Revoke &amp; Wipe Biometric Keyslot
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Module Entry Lock (CipherOne Hub Gate — Authenticated inside Settings) */}
+          {onToggleBiometricGate && (
+            <div className="cyber-panel rounded-2xl p-4 sm:p-5 space-y-3 border-cyan-500/30">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                    CipherPass Module Entry Lock ({biometricLabel})
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+                    Requires {biometricLabel} before opening CipherPass from the CipherOne Master Hub
+                    (independent of your per-vault KDBX unlock). Enabling or disabling requires
+                    biometric confirmation.
+                  </p>
+                </div>
+                <span
+                  className={`text-[10px] font-mono px-2 py-0.5 rounded-full border shrink-0 ${
+                    biometricGateEnabled
+                      ? "bg-cyan-500/15 text-cyan-300 border-cyan-400/40"
+                      : "bg-slate-800 text-slate-400 border-slate-700"
+                  }`}
+                >
+                  {biometricGateEnabled ? "ENABLED" : "OFF"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                {!biometricGateEnabled ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError(null);
+                      setMessage(null);
+                      try {
+                        const ok = await onToggleBiometricGate(true);
+                        if (ok) {
+                          setMessage(
+                            `${biometricLabel} module entry lock enabled for CipherPass.`
+                          );
+                        }
+                      } catch (err) {
+                        setError(String(err));
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-xs text-cyan-200 font-semibold flex items-center gap-2 transition"
+                  >
+                    <Lock className="w-4 h-4" />
+                    Enable {biometricLabel} Entry Lock
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError(null);
+                      setMessage(null);
+                      try {
+                        const ok = await onToggleBiometricGate(false);
+                        if (ok) {
+                          setMessage(
+                            `${biometricLabel} module entry lock disabled for CipherPass.`
+                          );
+                        }
+                      } catch (err) {
+                        setError(String(err));
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs text-rose-200 font-semibold flex items-center gap-2 transition"
+                  >
+                    <Fingerprint className="w-4 h-4" />
+                    Disable {biometricLabel} Entry Lock
                   </button>
                 )}
               </div>

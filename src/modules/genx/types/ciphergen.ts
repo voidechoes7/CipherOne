@@ -185,6 +185,8 @@ export type KeySubMode =
 export type ClipboardTtl = 15 | 30 | 60;
 export type AutoLockMode = "off" | "0" | "15" | "30" | "60";
 export type ThemeId =
+  | "liquid-dark"
+  | "liquid-light"
   | "obsidian"
   | "violet"
   | "matrix"

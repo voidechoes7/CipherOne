@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CheckCircle2, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Fingerprint, Lock, ShieldAlert } from "lucide-react";
 import { backend, type IntegrityReport, type VaultInfo } from "@/lib/api";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,9 @@ interface SettingsViewProps {
   theme: ThemeId;
   autoLockMinutes: number;
   vaults: VaultInfo[];
+  biometricGateEnabled?: boolean;
+  biometricLabel?: string;
+  onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
   onThemeChange: (theme: ThemeId) => void;
   onAutoLockChange: (minutes: number) => void;
 }
@@ -20,6 +23,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   autoLockMinutes,
   vaults,
+  biometricGateEnabled = false,
+  biometricLabel = "Face ID",
+  onToggleBiometricGate,
   onThemeChange,
   onAutoLockChange,
 }) => {
@@ -30,6 +36,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [verifying, setVerifying] = React.useState(false);
   const [report, setReport] = React.useState<IntegrityReport | null>(null);
   const [verifyError, setVerifyError] = React.useState<string | null>(null);
+  const [bioBusy, setBioBusy] = React.useState(false);
+  const [bioError, setBioError] = React.useState<string | null>(null);
+  const [bioNotice, setBioNotice] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!unlockedVaults.some((v) => v.id === selectedVaultId)) {
@@ -39,6 +48,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleSelectTheme = (id: ThemeId) => {
     onThemeChange(id);
+  };
+
+  const handleToggleBio = async (next: boolean) => {
+    if (!onToggleBiometricGate) return;
+    setBioBusy(true);
+    setBioError(null);
+    setBioNotice(null);
+    try {
+      const ok = await onToggleBiometricGate(next);
+      if (ok) {
+        setBioNotice(
+          next
+            ? `${biometricLabel} lock enabled for CipherVault module entry.`
+            : `${biometricLabel} lock disabled for CipherVault.`
+        );
+      }
+    } catch (err) {
+      setBioError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBioBusy(false);
+    }
   };
 
   const handleVerify = async () => {
@@ -61,17 +91,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings &amp; Verification</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Fortress Edition (Full Unlimited) — appearance, session auto-lock, and authenticated vault
-          integrity checks.
+          Fortress Edition (Full Unlimited) — Liquid Glass themes, biometric access lock, session
+          auto-lock, and authenticated vault integrity checks.
         </p>
       </div>
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-medium">Themes (Dark &amp; Light)</h2>
+          <h2 className="text-base font-medium">Themes (Liquid Glass, Dark &amp; Light)</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Choose from 10 curated dark, OLED, cyber, and daylight themes across iOS, Android,
-            Windows, and Linux.
+            Choose from 12 curated iOS Liquid Glass, dark, OLED, cyber, and daylight themes across
+            iOS, Android, Windows, and Linux.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -113,6 +143,65 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       <Separator />
+
+      {onToggleBiometricGate && (
+        <>
+          <section className="space-y-3 rounded-xl border border-border bg-card p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="flex items-center gap-2 text-base font-medium">
+                  <Fingerprint className="h-4 w-4 text-primary" />
+                  Module Access Lock ({biometricLabel})
+                </h2>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Requires {biometricLabel} before entering CipherVault from the Master Hub or after
+                  returning from background. Enabling or disabling requires biometric confirmation.
+                </p>
+              </div>
+              <span
+                className={cn(
+                  "shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold",
+                  biometricGateEnabled
+                    ? "border-primary/40 bg-primary/15 text-primary"
+                    : "border-border bg-muted text-muted-foreground"
+                )}
+              >
+                {biometricGateEnabled ? "ENABLED" : "OFF"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {!biometricGateEnabled ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={bioBusy}
+                  onClick={() => void handleToggleBio(true)}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  {bioBusy ? "Verifying…" : `Enable ${biometricLabel} Lock`}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={bioBusy}
+                  onClick={() => void handleToggleBio(false)}
+                >
+                  <Fingerprint className="h-3.5 w-3.5" />
+                  {bioBusy ? "Verifying…" : `Disable ${biometricLabel} Lock`}
+                </Button>
+              )}
+            </div>
+
+            {bioError && <p className="text-xs text-destructive">{bioError}</p>}
+            {bioNotice && <p className="text-xs text-primary">{bioNotice}</p>}
+          </section>
+
+          <Separator />
+        </>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-base font-medium">Auto-Lock Inactivity Timeout</h2>

@@ -172,6 +172,8 @@ export const FolderPickerModal: React.FC<Props> = ({
           onClose();
         }
       }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
     } finally {
       setPickingNative(false);
     }

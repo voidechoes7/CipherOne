@@ -160,6 +160,12 @@ export function getHubThemeOption(id: HubThemeId): HubThemeOption {
 }
 
 export function loadBiometricGates(): BiometricGateMap {
+  let genxNative = false;
+  try {
+    genxNative = localStorage.getItem("cipherone_genx_biometric_lock_v1") === "1";
+  } catch {
+    genxNative = false;
+  }
   try {
     const raw = localStorage.getItem(KEY_GATES);
     if (raw) {
@@ -167,13 +173,13 @@ export function loadBiometricGates(): BiometricGateMap {
       return {
         vault: Boolean(parsed.vault),
         pass: Boolean(parsed.pass),
-        genx: Boolean(parsed.genx),
+        genx: genxNative || Boolean(parsed.genx),
       };
     }
   } catch {
     // ignore
   }
-  return { vault: false, pass: false, genx: false };
+  return { vault: false, pass: false, genx: genxNative };
 }
 
 export function saveBiometricGates(gates: BiometricGateMap): void {

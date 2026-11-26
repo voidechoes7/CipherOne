@@ -67,6 +67,9 @@ export interface CipherPassModuleProps {
   isActive?: boolean;
   lockSignal?: number;
   onUnlockedChange?: (unlocked: boolean) => void;
+  biometricGateEnabled?: boolean;
+  biometricLabel?: string;
+  onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
 }
 
 type ActiveTab = "vault" | "totp" | "generator" | "audit" | "settings";
@@ -133,6 +136,9 @@ export const CipherPassApp: React.FC<CipherPassModuleProps> = ({
   isActive = true,
   lockSignal = 0,
   onUnlockedChange,
+  biometricGateEnabled = false,
+  biometricLabel = "Face ID",
+  onToggleBiometricGate,
 }) => {
   const [theme, setTheme] = useState<ThemeId>(() => loadSavedTheme());
   const [uiStyle, setUiStyle] = useState<UiStyleId>(() => loadSavedUiStyle());
@@ -1133,6 +1139,9 @@ export const CipherPassApp: React.FC<CipherPassModuleProps> = ({
               fontScale={fontScale}
               maskSubtitles={maskSubtitles}
               bgLockSeconds={bgLockSeconds}
+              biometricGateEnabled={biometricGateEnabled}
+              biometricLabel={biometricLabel}
+              onToggleBiometricGate={onToggleBiometricGate}
               onThemeChange={setTheme}
               onUiStyleChange={setUiStyle}
               onFontScaleChange={setFontScale}

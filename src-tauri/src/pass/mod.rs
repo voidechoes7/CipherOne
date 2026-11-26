@@ -1139,9 +1139,14 @@ pub fn pass_get_storage_roots(app: AppHandle) -> Result<Vec<StorageRootDto>, Str
     #[cfg(not(target_os = "android"))]
     {
         if let Ok(doc) = app.path().document_dir() {
+            let _ = fs::create_dir_all(&doc);
             if doc.exists() {
                 roots.push(StorageRootDto {
-                    label: "Documents".to_string(),
+                    label: if cfg!(target_os = "ios") {
+                        "iOS Files → CipherOne (Documents)".to_string()
+                    } else {
+                        "Documents".to_string()
+                    },
                     path: doc.to_string_lossy().to_string(),
                     writable: test_dir_writable(&doc),
                 });

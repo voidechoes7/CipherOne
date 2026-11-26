@@ -173,6 +173,11 @@ export function isAndroidPlatform(): boolean {
   return /Android/i.test(navigator.userAgent);
 }
 
+export function isIosPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
 export function hasAndroidStorageBridge(): boolean {
   return typeof window !== "undefined" && Boolean(window.CipherPassAndroid);
 }
@@ -297,6 +302,10 @@ export async function pickSaveKdbxFile(defaultName = "CipherPass.kdbx"): Promise
 
 export async function pickFolder(): Promise<string | null> {
   if (!isTauriRuntime()) return null;
+  if (isIosPlatform()) {
+    const selected = await invoke<string | null>("cipherone_pick_ios_folder");
+    return typeof selected === "string" && selected.length > 0 ? selected : null;
+  }
   const selected = await openDialog({
     directory: true,
     multiple: false,

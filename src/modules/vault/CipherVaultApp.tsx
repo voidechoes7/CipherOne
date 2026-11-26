@@ -31,11 +31,17 @@ export interface CipherVaultModuleProps {
   isActive?: boolean;
   lockSignal?: number;
   onUnlockedCountChange?: (count: number) => void;
+  biometricGateEnabled?: boolean;
+  biometricLabel?: string;
+  onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
 }
 
 export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   lockSignal = 0,
   onUnlockedCountChange,
+  biometricGateEnabled = false,
+  biometricLabel = "Face ID",
+  onToggleBiometricGate,
 }) => {
   const [vaults, setVaults] = React.useState<VaultInfo[]>([]);
   const [view, setView] = React.useState<ActiveView>({ kind: "dashboard" });
@@ -303,6 +309,9 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
             theme={theme}
             autoLockMinutes={autoLockMinutes}
             vaults={vaults}
+            biometricGateEnabled={biometricGateEnabled}
+            biometricLabel={biometricLabel}
+            onToggleBiometricGate={onToggleBiometricGate}
             onThemeChange={handleThemeChange}
             onAutoLockChange={handleAutoLockChange}
           />

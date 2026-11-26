@@ -176,6 +176,10 @@ export function isMobileUserAgent(): boolean {
   return typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+export function isIosUserAgent(): boolean {
+  return typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
 const tauriBackend: Backend = {
   listVaults: () => invoke<VaultInfo[]>("vault_list_vaults"),
   createVault: ({ name, path, suite, kdfProfile, password, customKdf }) =>
@@ -283,6 +287,14 @@ const tauriBackend: Backend = {
   defaultVaultPath: (name) => invoke<string>("vault_default_vault_path", { name: name ?? null }),
   defaultExportDir: () => invoke<string>("vault_default_export_dir"),
   pickFolder: async (title) => {
+    if (isIosUserAgent()) {
+      try {
+        const res = await invoke<string | null>("cipherone_pick_ios_folder");
+        return typeof res === "string" && res.length > 0 ? res : null;
+      } catch {
+        return null;
+      }
+    }
     try {
       const res = await open({ directory: true, multiple: false, title });
       return typeof res === "string" ? res : null;

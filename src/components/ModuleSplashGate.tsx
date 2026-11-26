@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,9 +25,7 @@ interface ModuleSplashGateProps {
   moduleId: CipherOneModule;
   hubTheme: HubThemeId;
   biometricLocked: boolean;
-  biometricGateEnabled: boolean;
   biometricCap: HubBiometricCapability;
-  onToggleBiometricGate: (mod: CipherOneModule, enabled: boolean) => void;
   onEnter: (mod: CipherOneModule) => void;
   onBackToHub: () => void;
 }
@@ -38,7 +36,6 @@ interface ModuleSpec {
   badge: string;
   description: string;
   logo: string;
-  accentColor: string;
   glowStyle: string;
   pillClass: string;
   buttonGradient: string;
@@ -51,16 +48,15 @@ const MODULE_SPECS: Record<CipherOneModule, ModuleSpec> = {
     tagline: "Fortress · Full Edition",
     badge: "ZERO-KNOWLEDGE FILES",
     description:
-      "Bóveda cifrada local de carpetas y archivos compatible con Archivos de iOS, Cryptomator Format 8, .cvxenc y motor ZIP / 7z multiplataforma.",
+      "Bóveda cifrada local de carpetas y archivos con selector nativo de carpetas en iOS Files, Cryptomator Format 8, .cvxenc y motor ZIP / 7z.",
     logo: "/vault-logo.png",
-    accentColor: "#06B6D4",
     glowStyle:
       "radial-gradient(circle at 50% 30%, rgba(6, 182, 212, 0.28), transparent 62%)",
     pillClass: "border-cyan-400/35 bg-cyan-500/15 text-cyan-400",
     buttonGradient:
       "from-cyan-500 via-sky-500 to-blue-600 shadow-[0_10px_32px_rgba(6,182,212,0.35)]",
     highlights: [
-      { icon: HardDrive, label: "Carpetas en Archivos de iOS" },
+      { icon: HardDrive, label: "Selector Nativo iOS Files" },
       { icon: FileArchive, label: "Compresión .zip & .7z" },
       { icon: ShieldCheck, label: "XChaCha20 / AES-256-GCM" },
       { icon: WifiOff, label: "100% Offline · Sin Trial" },
@@ -71,9 +67,8 @@ const MODULE_SPECS: Record<CipherOneModule, ModuleSpec> = {
     tagline: "KDBX 4.1 · Post-Quantum",
     badge: "NIST FIPS 203 ML-KEM-1024",
     description:
-      "Gestor de contraseñas Zero-Knowledge con códigos 2FA/TOTP, menú dedicado de carpetas, importación Bitwarden y blindaje Post-Cuántico.",
+      "Gestor de contraseñas Zero-Knowledge con códigos 2FA/TOTP, carpetas dedicadas, selector nativo de carpetas iOS, Bitwarden y blindaje Post-Cuántico.",
     logo: "/pass-logo.png",
-    accentColor: "#A855F7",
     glowStyle:
       "radial-gradient(circle at 50% 30%, rgba(168, 85, 247, 0.28), transparent 62%)",
     pillClass: "border-violet-400/35 bg-violet-500/15 text-violet-400",
@@ -93,7 +88,6 @@ const MODULE_SPECS: Record<CipherOneModule, ModuleSpec> = {
     description:
       "Generador criptográfico CSPRNG nativo en Rust con Diceware ES/EN, frases semilla BIP-39, bóveda Argon2id stateless y códigos QR offline.",
     logo: "/genx-logo.png",
-    accentColor: "#10B981",
     glowStyle:
       "radial-gradient(circle at 50% 30%, rgba(16, 185, 129, 0.28), transparent 62%)",
     pillClass: "border-emerald-400/35 bg-emerald-500/15 text-emerald-400",
@@ -112,9 +106,7 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
   moduleId,
   hubTheme,
   biometricLocked,
-  biometricGateEnabled,
   biometricCap,
-  onToggleBiometricGate,
   onEnter,
   onBackToHub,
 }) => {
@@ -143,6 +135,14 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
       setBusy(false);
     }
   };
+
+  // Auto-prompt Face ID / Biometrics once when entering a locked module
+  useEffect(() => {
+    if (biometricLocked) {
+      void handlePrimaryAction();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleId, biometricLocked]);
 
   return (
     <div
@@ -174,7 +174,7 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
             {biometricLocked ? (
               <>
                 <Lock className="h-3 w-3" />
-                BLOQUEADO
+                PROTEGIDO
               </>
             ) : (
               <>
@@ -233,7 +233,7 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
               })}
             </div>
 
-            {/* Primary CTA */}
+            {/* Primary CTA — NO unauthenticated bypass toggle */}
             <div className="mt-6 space-y-3">
               <button
                 type="button"
@@ -262,44 +262,18 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
                 </p>
               )}
 
-              {/* Independent Per-App Biometric Gate Switch */}
-              <div className="hub-glass-subtle flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left">
-                <div className="flex items-center gap-2.5">
-                  <BioIcon className="h-4 w-4 shrink-0 text-cyan-400" />
-                  <div>
-                    <div className="text-[11px] font-semibold">
-                      Bloqueo {biometricCap.label} al entrar
-                    </div>
-                    <div className="hub-muted text-[10px]">
-                      Capa extra independiente del Hub
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={biometricGateEnabled}
-                  onClick={() => onToggleBiometricGate(moduleId, !biometricGateEnabled)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                    biometricGateEnabled
-                      ? "border-cyan-400/50 bg-cyan-500"
-                      : "border-white/15 bg-slate-600/50"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
-                      biometricGateEnabled ? "translate-x-5" : "translate-x-0.5"
-                    }`}
-                  />
-                </button>
-              </div>
+              <p className="hub-muted text-[11px] leading-snug">
+                {biometricLocked
+                  ? `Acceso protegido con ${biometricCap.label}. Para cambiar este bloqueo, desbloquea primero y ve a Ajustes del módulo.`
+                  : `Puedes activar el bloqueo con ${biometricCap.label} dentro de los Ajustes de ${spec.name}.`}
+              </p>
             </div>
           </div>
         </div>
 
         {/* Footer */}
         <div className="hub-muted text-center text-[11px]">
-          CipherOne v1.1.0 · Offline-First · Zero-Knowledge
+          CipherOne v1.2.0 · Offline-First · Zero-Knowledge
         </div>
       </div>
     </div>

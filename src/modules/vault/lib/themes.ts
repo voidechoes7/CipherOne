@@ -1,4 +1,6 @@
 export type ThemeId =
+  | "liquid-glass-dark"
+  | "liquid-glass-light"
   | "neon-cyber"
   | "obsidian-dark"
   | "midnight-blue"
@@ -23,6 +25,20 @@ export interface ThemeMeta {
 export const THEME_STORAGE_KEY = "cipherone_vault_theme_v1";
 
 export const THEMES: readonly ThemeMeta[] = [
+  {
+    id: "liquid-glass-dark",
+    label: "iOS Liquid Glass Dark",
+    description: "Frosted translucent dark glass with cyan specular rims",
+    mode: "dark",
+    swatches: ["#060b16", "#13223b", "#22d3ee"],
+  },
+  {
+    id: "liquid-glass-light",
+    label: "iOS Liquid Glass Light",
+    description: "Frosted crystal porcelain daylight glass with sky tint",
+    mode: "light",
+    swatches: ["#eaf2fb", "#ffffff", "#0284c7"],
+  },
   {
     id: "neon-cyber",
     label: "Neon Cyber X",
@@ -96,6 +112,7 @@ export const THEMES: readonly ThemeMeta[] = [
 ] as const;
 
 const LIGHT_THEMES: ReadonlySet<ThemeId> = new Set([
+  "liquid-glass-light",
   "arctic-light",
   "nordic-paper",
   "solar-sand",

@@ -31,6 +31,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+tauri-plugin-ios-folder = { path = "../crates/tauri-plugin-ios-folder" }
 tempfile = "3"
 tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "net", "io-util", "macros"] }
 uuid.workspace = true

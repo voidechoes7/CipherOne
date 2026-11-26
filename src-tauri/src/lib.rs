@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_ios_folder::IosFolderExt;
 
 use pass::PassSharedState;
 use vault::state::VaultAppState;
@@ -48,6 +49,15 @@ fn cipherone_lock_all(
     }
 }
 
+/// Presents Apple's native `UIDocumentPickerViewController` in folder-selection mode on iOS
+/// with persistent security-scoped bookmark storage. Returns `None` on non-iOS platforms.
+#[tauri::command]
+async fn cipherone_pick_ios_folder(app: AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || app.ios_folder().pick_folder())
+        .await
+        .map_err(|e| format!("iOS folder picker task failed: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let vault_state = VaultAppState::new();
@@ -57,7 +67,8 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_clipboard_manager::init());
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_ios_folder::init());
 
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.plugin(tauri_plugin_biometric::init());
@@ -108,6 +119,7 @@ pub fn run() {
             // Unified CipherOne master security commands
             cipherone_security_status,
             cipherone_lock_all,
+            cipherone_pick_ios_folder,
             // CipherVault (Fortress — full version, no trial/access gate)
             vault::commands::vault_storage_info,
             vault::commands::vault_default_vault_path,

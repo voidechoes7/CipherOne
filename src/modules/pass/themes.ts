@@ -219,7 +219,7 @@ export function loadSavedUiStyle(): UiStyleId {
   } catch {
     // ignore
   }
-  return "cyber-tactical";
+  return "liquid-glass";
 }
 
 export function applyUiStyle(styleId: UiStyleId): void {

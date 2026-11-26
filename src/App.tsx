@@ -4,6 +4,7 @@ import { MasterHub, type CipherOneModule } from "./components/MasterHub";
 import { ModuleSplashGate } from "./components/ModuleSplashGate";
 import { QuickSwitcherBar } from "./components/QuickSwitcherBar";
 import {
+  authenticateHubBiometric,
   checkHubBiometrics,
   loadBiometricGates,
   loadHubLogo,
@@ -33,6 +34,12 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+const MODULE_DISPLAY_NAME: Record<CipherOneModule, string> = {
+  vault: "CipherVault",
+  pass: "CipherPass",
+  genx: "CipherGenX",
+};
+
 export const App: React.FC = () => {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>("hub");
   const [pendingModule, setPendingModule] = useState<CipherOneModule | null>(null);
@@ -42,7 +49,7 @@ export const App: React.FC = () => {
     genx: false,
   });
 
-  // Hub personalization & independent per-app biometric locks
+  // Hub personalization & independent per-app biometric locks (managed securely inside each module's Settings)
   const [hubLogo, setHubLogo] = useState<HubLogoId>(() => loadHubLogo());
   const [hubTheme, setHubTheme] = useState<HubThemeId>(() => loadHubTheme());
   const [biometricGates, setBiometricGates] = useState<BiometricGateMap>(() =>
@@ -79,7 +86,7 @@ export const App: React.FC = () => {
       if (document.hidden) {
         setGateUnlocked({ vault: false, pass: false, genx: false });
         setActiveScreen((current) => {
-          if (current !== "hub" && biometricGates[current]) {
+          if (current !== "hub" && current !== "genx" && biometricGates[current]) {
             setPendingModule(current);
             return "hub";
           }
@@ -101,15 +108,37 @@ export const App: React.FC = () => {
     saveHubTheme(id);
   }, []);
 
-  const handleToggleBiometricGate = useCallback((mod: CipherOneModule, enabled: boolean) => {
+  /**
+   * Authenticated toggle for per-module Face ID / Biometric lock, invoked strictly
+   * from inside each module's Settings (never from an unauthenticated Hub icon).
+   */
+  const handleAuthenticatedGateToggle = useCallback(
+    async (mod: "vault" | "pass", nextEnabled: boolean): Promise<boolean> => {
+      const actionLabel = nextEnabled ? "activar" : "desactivar";
+      const ok = await authenticateHubBiometric(
+        `Confirma tu identidad para ${actionLabel} el bloqueo biométrico de ${MODULE_DISPLAY_NAME[mod]}`
+      );
+      if (!ok) return false;
+
+      setBiometricGates((prev) => {
+        const next = { ...prev, [mod]: nextEnabled };
+        saveBiometricGates(next);
+        return next;
+      });
+      // Since the user just authenticated inside the module, keep current session unlocked
+      // until backgrounded or locked via Lock All.
+      setGateUnlocked((prev) => ({ ...prev, [mod]: true }));
+      return true;
+    },
+    []
+  );
+
+  const handleGenxBiometricSync = useCallback((enabled: boolean) => {
     setBiometricGates((prev) => {
-      const next = { ...prev, [mod]: enabled };
+      const next = { ...prev, genx: enabled };
       saveBiometricGates(next);
       return next;
     });
-    if (enabled) {
-      setGateUnlocked((prev) => ({ ...prev, [mod]: false }));
-    }
   }, []);
 
   const handleToggleShowIntro = useCallback((show: boolean) => {
@@ -127,9 +156,10 @@ export const App: React.FC = () => {
 
   const requestOpenModule = useCallback(
     (mod: CipherOneModule) => {
-      const needsBio = biometricGates[mod] && !gateUnlocked[mod];
-      const needsIntro = showIntro && !introSeen[mod];
-      if (needsBio || needsIntro) {
+      // CipherGenX owns its native Face ID splash lock screen; avoid duplicate double prompts.
+      const needsHubBio = mod !== "genx" && biometricGates[mod] && !gateUnlocked[mod];
+      const needsIntro = mod !== "genx" && showIntro && !introSeen[mod];
+      if (needsHubBio || needsIntro) {
         setPendingModule(mod);
         return;
       }
@@ -205,10 +235,12 @@ export const App: React.FC = () => {
           <ModuleSplashGate
             moduleId={pendingModule}
             hubTheme={hubTheme}
-            biometricLocked={biometricGates[pendingModule] && !gateUnlocked[pendingModule]}
-            biometricGateEnabled={biometricGates[pendingModule]}
+            biometricLocked={
+              pendingModule !== "genx" &&
+              biometricGates[pendingModule] &&
+              !gateUnlocked[pendingModule]
+            }
             biometricCap={biometricCap}
-            onToggleBiometricGate={handleToggleBiometricGate}
             onEnter={enterModuleDirectly}
             onBackToHub={() => {
               setPendingModule(null);
@@ -227,7 +259,6 @@ export const App: React.FC = () => {
             showIntro={showIntro}
             onChangeLogo={handleChangeLogo}
             onChangeTheme={handleChangeTheme}
-            onToggleBiometricGate={handleToggleBiometricGate}
             onToggleShowIntro={handleToggleShowIntro}
             onSelectModule={requestOpenModule}
             onLockAll={() => void handleLockAll()}
@@ -240,6 +271,9 @@ export const App: React.FC = () => {
               isActive={showingModule && activeScreen === "vault"}
               lockSignal={lockSignal}
               onUnlockedCountChange={setVaultUnlockedCount}
+              biometricGateEnabled={biometricGates.vault}
+              biometricLabel={biometricCap.label}
+              onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("vault", next)}
             />
           </div>
         )}
@@ -250,6 +284,9 @@ export const App: React.FC = () => {
               isActive={showingModule && activeScreen === "pass"}
               lockSignal={lockSignal}
               onUnlockedChange={setPassUnlocked}
+              biometricGateEnabled={biometricGates.pass}
+              biometricLabel={biometricCap.label}
+              onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("pass", next)}
             />
           </div>
         )}
@@ -259,6 +296,7 @@ export const App: React.FC = () => {
             <CipherGenApp
               isActive={showingModule && activeScreen === "genx"}
               lockSignal={lockSignal}
+              onBiometricLockChange={handleGenxBiometricSync}
             />
           </div>
         )}

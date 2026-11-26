@@ -92,6 +92,76 @@
     --glass-bg: 226 52% 8%;
   }
 
+  .mod-vault[data-vault-theme="liquid-glass-dark"] {
+    --background: 223 58% 6%;
+    --foreground: 210 40% 96%;
+    --card: 222 44% 12%;
+    --card-foreground: 210 40% 96%;
+    --primary: 188 94% 52%;
+    --primary-foreground: 224 60% 6%;
+    --secondary: 223 36% 18%;
+    --secondary-foreground: 210 38% 94%;
+    --muted: 224 34% 15%;
+    --muted-foreground: 215 24% 70%;
+    --accent: 220 42% 20%;
+    --accent-foreground: 188 94% 76%;
+    --destructive: 350 84% 58%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 215 32% 26%;
+    --input: 218 32% 24%;
+    --ring: 188 94% 52%;
+    --radius: 1rem;
+    --glass-bg: 222 48% 10%;
+    background-image:
+      radial-gradient(ellipse 75% 48% at 12% 0%, rgba(34, 211, 238, 0.16), transparent 58%),
+      radial-gradient(ellipse 65% 45% at 88% 12%, rgba(99, 102, 241, 0.15), transparent 56%),
+      radial-gradient(ellipse 55% 40% at 50% 100%, rgba(16, 185, 129, 0.1), transparent 60%);
+  }
+
+  .mod-vault[data-vault-theme="liquid-glass-dark"] .bg-card,
+  .mod-vault[data-vault-theme="liquid-glass-dark"] .surface-glass {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.09), rgba(15, 23, 42, 0.56)) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+  }
+
+  .mod-vault[data-vault-theme="liquid-glass-light"] {
+    --background: 212 48% 94%;
+    --foreground: 222 44% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 44% 12%;
+    --primary: 200 94% 39%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 38% 90%;
+    --secondary-foreground: 222 36% 18%;
+    --muted: 210 32% 91%;
+    --muted-foreground: 215 20% 40%;
+    --accent: 204 70% 92%;
+    --accent-foreground: 200 94% 32%;
+    --destructive: 0 74% 50%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 214 30% 82%;
+    --input: 214 30% 84%;
+    --ring: 200 94% 39%;
+    --radius: 1rem;
+    --glass-bg: 210 55% 97%;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 12% 0%, rgba(56, 189, 248, 0.22), transparent 58%),
+      radial-gradient(ellipse 68% 45% at 90% 10%, rgba(129, 140, 248, 0.18), transparent 56%),
+      radial-gradient(ellipse 60% 45% at 50% 100%, rgba(45, 212, 191, 0.15), transparent 60%);
+  }
+
+  .mod-vault[data-vault-theme="liquid-glass-light"] .bg-card,
+  .mod-vault[data-vault-theme="liquid-glass-light"] .surface-glass {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.8), rgba(241, 245, 249, 0.56)) !important;
+    border-color: rgba(255, 255, 255, 0.88) !important;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(24px) saturate(185%);
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+  }
+
   .mod-vault[data-vault-theme="obsidian-dark"] {
     --background: 222 28% 8%;
     --foreground: 210 20% 94%;
@@ -1014,6 +1084,72 @@
   --text-muted: #475569;
 }
 
+.mod-genx[data-genx-theme="liquid-dark"] {
+  --bg-base: #050914;
+  --bg-panel: rgba(15, 23, 42, 0.56);
+  --bg-elevated: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.16);
+  --border-accent: rgba(34, 211, 238, 0.45);
+  --accent: #22d3ee;
+  --accent-secondary: #818cf8;
+  --accent-glow: rgba(34, 211, 238, 0.2);
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+}
+
+.mod-genx[data-genx-theme="liquid-light"] {
+  --bg-base: #eaf1f8;
+  --bg-panel: rgba(255, 255, 255, 0.72);
+  --bg-elevated: rgba(255, 255, 255, 0.62);
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-accent: rgba(2, 132, 199, 0.42);
+  --accent: #0284c7;
+  --accent-secondary: #6366f1;
+  --accent-glow: rgba(2, 132, 199, 0.16);
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+}
+
+.mod-genx[data-genx-theme="liquid-dark"].cyber-bg,
+.mod-genx[data-genx-theme="liquid-dark"] .cyber-bg {
+  background:
+    radial-gradient(ellipse 80% 50% at 14% 0%, rgba(34, 211, 238, 0.2), transparent 58%),
+    radial-gradient(ellipse 68% 45% at 88% 12%, rgba(99, 102, 241, 0.18), transparent 56%),
+    radial-gradient(ellipse 58% 45% at 50% 100%, rgba(16, 185, 129, 0.12), transparent 60%),
+    var(--bg-base);
+}
+
+.mod-genx[data-genx-theme="liquid-light"].cyber-bg,
+.mod-genx[data-genx-theme="liquid-light"] .cyber-bg {
+  background:
+    radial-gradient(ellipse 80% 50% at 14% 0%, rgba(56, 189, 248, 0.24), transparent 58%),
+    radial-gradient(ellipse 68% 45% at 88% 12%, rgba(129, 140, 248, 0.2), transparent 56%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(45, 212, 191, 0.16), transparent 60%),
+    var(--bg-base);
+}
+
+.mod-genx[data-genx-theme="liquid-dark"] .cyber-panel {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.1), rgba(15, 23, 42, 0.56));
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+.mod-genx[data-genx-theme="liquid-light"] .cyber-panel {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.84), rgba(241, 245, 249, 0.58));
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+}
+
+.mod-genx[data-genx-theme="liquid-dark"] .cyber-elevated,
+.mod-genx[data-genx-theme="liquid-light"] .cyber-elevated {
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
 .mod-genx[data-genx-theme="cyber-light"] {
   --bg-base: #eef4f5;
   --bg-panel: rgba(255, 255, 255, 0.94);
@@ -1051,119 +1187,149 @@
   box-shadow: 0 0 24px var(--accent-glow);
 }
 
-/* Light-theme high-contrast refinements (iOS Frost Light & Cyber Daylight) */
+/* Light-theme high-contrast refinements (iOS Liquid Glass Light, iOS Frost Light & Cyber Daylight) */
 .mod-genx[data-genx-theme="ios-light"] .cyber-panel,
 .mod-genx[data-genx-theme="cyber-light"] .cyber-panel {
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
   backdrop-filter: blur(16px);
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-white,
 .mod-genx[data-genx-theme="ios-light"] .text-white,
 .mod-genx[data-genx-theme="cyber-light"] .text-white,
+.mod-genx[data-genx-theme="liquid-light"] .text-slate-100,
 .mod-genx[data-genx-theme="ios-light"] .text-slate-100,
 .mod-genx[data-genx-theme="cyber-light"] .text-slate-100,
+.mod-genx[data-genx-theme="liquid-light"] .text-slate-200,
 .mod-genx[data-genx-theme="ios-light"] .text-slate-200,
 .mod-genx[data-genx-theme="cyber-light"] .text-slate-200 {
   color: #0f172a;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-slate-300,
 .mod-genx[data-genx-theme="ios-light"] .text-slate-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-slate-300 {
   color: #334155;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-slate-400,
 .mod-genx[data-genx-theme="ios-light"] .text-slate-400,
 .mod-genx[data-genx-theme="cyber-light"] .text-slate-400 {
   color: #475569;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-slate-500,
 .mod-genx[data-genx-theme="ios-light"] .text-slate-500,
 .mod-genx[data-genx-theme="cyber-light"] .text-slate-500 {
   color: #64748b;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-cyan-300,
 .mod-genx[data-genx-theme="ios-light"] .text-cyan-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-cyan-300,
+.mod-genx[data-genx-theme="liquid-light"] .text-cyan-200,
 .mod-genx[data-genx-theme="ios-light"] .text-cyan-200,
 .mod-genx[data-genx-theme="cyber-light"] .text-cyan-200 {
   color: #0284c7;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-amber-300,
 .mod-genx[data-genx-theme="ios-light"] .text-amber-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-amber-300 {
   color: #b45309;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-emerald-300,
 .mod-genx[data-genx-theme="ios-light"] .text-emerald-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-emerald-300 {
   color: #047857;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-rose-300,
 .mod-genx[data-genx-theme="ios-light"] .text-rose-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-rose-300,
+.mod-genx[data-genx-theme="liquid-light"] .text-rose-200,
 .mod-genx[data-genx-theme="ios-light"] .text-rose-200,
 .mod-genx[data-genx-theme="cyber-light"] .text-rose-200 {
   color: #be123c;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-purple-300,
 .mod-genx[data-genx-theme="ios-light"] .text-purple-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-purple-300 {
   color: #7e22ce;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .text-sky-300,
 .mod-genx[data-genx-theme="ios-light"] .text-sky-300,
 .mod-genx[data-genx-theme="cyber-light"] .text-sky-300 {
   color: #0369a1;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .bg-slate-900,
 .mod-genx[data-genx-theme="ios-light"] .bg-slate-900,
 .mod-genx[data-genx-theme="cyber-light"] .bg-slate-900,
+.mod-genx[data-genx-theme="liquid-light"] .bg-slate-900\/70,
 .mod-genx[data-genx-theme="ios-light"] .bg-slate-900\/70,
 .mod-genx[data-genx-theme="cyber-light"] .bg-slate-900\/70,
+.mod-genx[data-genx-theme="liquid-light"] .bg-slate-900\/60,
 .mod-genx[data-genx-theme="ios-light"] .bg-slate-900\/60,
 .mod-genx[data-genx-theme="cyber-light"] .bg-slate-900\/60,
+.mod-genx[data-genx-theme="liquid-light"] .bg-slate-900\/40,
 .mod-genx[data-genx-theme="ios-light"] .bg-slate-900\/40,
 .mod-genx[data-genx-theme="cyber-light"] .bg-slate-900\/40,
+.mod-genx[data-genx-theme="liquid-light"] .bg-slate-950\/40,
 .mod-genx[data-genx-theme="ios-light"] .bg-slate-950\/40,
 .mod-genx[data-genx-theme="cyber-light"] .bg-slate-950\/40 {
-  background-color: #e2e8f0;
+  background-color: rgba(255, 255, 255, 0.72);
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .bg-rose-950\/20,
 .mod-genx[data-genx-theme="ios-light"] .bg-rose-950\/20,
 .mod-genx[data-genx-theme="cyber-light"] .bg-rose-950\/20,
+.mod-genx[data-genx-theme="liquid-light"] .bg-rose-950\/30,
 .mod-genx[data-genx-theme="ios-light"] .bg-rose-950\/30,
 .mod-genx[data-genx-theme="cyber-light"] .bg-rose-950\/30 {
   background-color: rgba(244, 63, 94, 0.08);
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .bg-black\/20,
 .mod-genx[data-genx-theme="ios-light"] .bg-black\/20,
 .mod-genx[data-genx-theme="cyber-light"] .bg-black\/20 {
   background-color: rgba(255, 255, 255, 0.72);
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .bg-slate-800,
 .mod-genx[data-genx-theme="ios-light"] .bg-slate-800,
 .mod-genx[data-genx-theme="cyber-light"] .bg-slate-800 {
   background-color: #cbd5e1;
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .border-slate-800,
 .mod-genx[data-genx-theme="ios-light"] .border-slate-800,
 .mod-genx[data-genx-theme="cyber-light"] .border-slate-800,
+.mod-genx[data-genx-theme="liquid-light"] .border-slate-800\/80,
 .mod-genx[data-genx-theme="ios-light"] .border-slate-800\/80,
 .mod-genx[data-genx-theme="cyber-light"] .border-slate-800\/80,
+.mod-genx[data-genx-theme="liquid-light"] .border-slate-700\/80,
 .mod-genx[data-genx-theme="ios-light"] .border-slate-700\/80,
 .mod-genx[data-genx-theme="cyber-light"] .border-slate-700\/80,
+.mod-genx[data-genx-theme="liquid-light"] .border-slate-700\/70,
 .mod-genx[data-genx-theme="ios-light"] .border-slate-700\/70,
 .mod-genx[data-genx-theme="cyber-light"] .border-slate-700\/70,
+.mod-genx[data-genx-theme="liquid-light"] .border-slate-700\/60,
 .mod-genx[data-genx-theme="ios-light"] .border-slate-700\/60,
 .mod-genx[data-genx-theme="cyber-light"] .border-slate-700\/60 {
   border-color: rgba(15, 23, 42, 0.14);
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .bg-white\/15,
 .mod-genx[data-genx-theme="ios-light"] .bg-white\/15,
 .mod-genx[data-genx-theme="cyber-light"] .bg-white\/15 {
   background-color: rgba(0, 122, 255, 0.14);
 }
 
+.mod-genx[data-genx-theme="liquid-light"] .btn-accent-text,
 .mod-genx[data-genx-theme="ios-light"] .btn-accent-text,
 .mod-genx[data-genx-theme="cyber-light"] .btn-accent-text {
   color: #ffffff;
