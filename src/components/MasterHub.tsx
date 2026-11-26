@@ -1,15 +1,33 @@
-import React from "react";
+import React, { useState } from "react";
 import {
+  Check,
   ChevronRight,
   Cpu,
+  Fingerprint,
   HardDrive,
   KeyRound,
   Lock,
+  Moon,
+  Palette,
+  ScanFace,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
+  Sun,
   WifiOff,
+  X,
 } from "lucide-react";
+import {
+  getHubLogoOption,
+  getHubThemeOption,
+  HUB_LOGOS,
+  HUB_THEMES,
+  type BiometricGateMap,
+  type HubBiometricCapability,
+  type HubLogoId,
+  type HubThemeId,
+} from "../lib/hubPrefs";
 
 export type CipherOneModule = "vault" | "pass" | "genx";
 
@@ -17,6 +35,15 @@ interface MasterHubProps {
   vaultUnlockedCount: number;
   passUnlocked: boolean;
   lockingAll: boolean;
+  hubLogo: HubLogoId;
+  hubTheme: HubThemeId;
+  biometricGates: BiometricGateMap;
+  biometricCap: HubBiometricCapability;
+  showIntro: boolean;
+  onChangeLogo: (id: HubLogoId) => void;
+  onChangeTheme: (id: HubThemeId) => void;
+  onToggleBiometricGate: (mod: CipherOneModule, enabled: boolean) => void;
+  onToggleShowIntro: (show: boolean) => void;
   onSelectModule: (mod: CipherOneModule) => void;
   onLockAll: () => void;
 }
@@ -25,10 +52,32 @@ export const MasterHub: React.FC<MasterHubProps> = ({
   vaultUnlockedCount,
   passUnlocked,
   lockingAll,
+  hubLogo,
+  hubTheme,
+  biometricGates,
+  biometricCap,
+  showIntro,
+  onChangeLogo,
+  onChangeTheme,
+  onToggleBiometricGate,
+  onToggleShowIntro,
   onSelectModule,
   onLockAll,
 }) => {
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const anyUnlocked = vaultUnlockedCount > 0 || passUnlocked;
+  const activeLogo = getHubLogoOption(hubLogo);
+  const activeTheme = getHubThemeOption(hubTheme);
+  const isLight = activeTheme.mode === "light";
+  const BioIcon = biometricCap.label.toLowerCase().includes("face") ? ScanFace : Fingerprint;
+
+  const toggleLightDarkQuick = () => {
+    if (isLight) {
+      onChangeTheme("liquid-obsidian");
+    } else {
+      onChangeTheme("liquid-porcelain");
+    }
+  };
 
   const cards: {
     id: CipherOneModule;
@@ -36,10 +85,8 @@ export const MasterHub: React.FC<MasterHubProps> = ({
     edition: string;
     subtitle: string;
     logo: string;
-    accentBorder: string;
-    accentGlow: string;
     accentText: string;
-    badgeBg: string;
+    accentGlow: string;
     statusLabel: string;
     statusActive: boolean;
     icon: React.FC<{ className?: string }>;
@@ -50,35 +97,35 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       name: "CipherVault",
       edition: "Fortress · Full Edition",
       subtitle:
-        "Bóveda de archivos cifrados Zero-Knowledge sin límites ni trial. Cifrado local de carpetas y archivos.",
+        "Bóveda Zero-Knowledge de carpetas y archivos en Archivos de iOS, Cryptomator Format 8, .cvxenc y motor ZIP / 7z.",
       logo: "/vault-logo.png",
-      accentBorder: "hover:border-cyan-400/55 border-cyan-500/25",
-      accentGlow: "from-cyan-500/15 via-sky-500/5 to-transparent",
-      accentText: "text-cyan-300",
-      badgeBg: "bg-cyan-500/15 text-cyan-300 border-cyan-400/30",
+      accentText: isLight ? "text-sky-600" : "text-cyan-300",
+      accentGlow: isLight
+        ? "from-sky-400/18 via-cyan-300/8 to-transparent"
+        : "from-cyan-500/20 via-sky-500/8 to-transparent",
       statusLabel:
         vaultUnlockedCount > 0
           ? `${vaultUnlockedCount} bóveda${vaultUnlockedCount > 1 ? "s" : ""} abierta${vaultUnlockedCount > 1 ? "s" : ""}`
           : "Bloqueado",
       statusActive: vaultUnlockedCount > 0,
       icon: HardDrive,
-      chips: ["Cryptomator Format 8", "SIV_GCM", "Standalone .cvxenc", "Argon2id", "10 Temas"],
+      chips: ["Archivos iOS", "ZIP & 7z", "Format 8", ".cvxenc", "Argon2id"],
     },
     {
       id: "pass",
       name: "CipherPass",
-      edition: "KDBX 4/4.1 · Post-Quantum",
+      edition: "KDBX 4.1 · Post-Quantum",
       subtitle:
-        "Gestor offline de contraseñas, códigos 2FA/TOTP, carpetas dedicadas y blindaje NIST FIPS 203 ML-KEM-1024.",
+        "Gestor offline de contraseñas, códigos 2FA/TOTP, carpetas dedicadas, Bitwarden y blindaje NIST FIPS 203 ML-KEM-1024.",
       logo: "/pass-logo.png",
-      accentBorder: "hover:border-violet-400/55 border-violet-500/25",
-      accentGlow: "from-violet-500/15 via-cyan-500/5 to-transparent",
-      accentText: "text-violet-300",
-      badgeBg: "bg-violet-500/15 text-violet-300 border-violet-400/30",
+      accentText: isLight ? "text-violet-600" : "text-violet-300",
+      accentGlow: isLight
+        ? "from-violet-400/18 via-indigo-300/8 to-transparent"
+        : "from-violet-500/20 via-indigo-500/8 to-transparent",
       statusLabel: passUnlocked ? "Sesión abierta" : "Bloqueado",
       statusActive: passUnlocked,
       icon: KeyRound,
-      chips: ["KDBX 4/4.1", "ML-KEM-1024 PQ", "TOTP 2FA", "Bitwarden", "Face ID"],
+      chips: ["KDBX 4/4.1", "ML-KEM-1024", "TOTP 2FA", "Bitwarden", "Carpetas"],
     },
     {
       id: "genx",
@@ -87,131 +134,192 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       subtitle:
         "Generador criptográfico CSPRNG Rust, Diceware ES/EN, semillas BIP-39, bóveda Argon2id stateless y QR offline.",
       logo: "/genx-logo.png",
-      accentBorder: "hover:border-emerald-400/55 border-emerald-500/25",
-      accentGlow: "from-emerald-500/15 via-teal-500/5 to-transparent",
-      accentText: "text-emerald-300",
-      badgeBg: "bg-emerald-500/15 text-emerald-300 border-emerald-400/30",
+      accentText: isLight ? "text-emerald-600" : "text-emerald-300",
+      accentGlow: isLight
+        ? "from-emerald-400/18 via-teal-300/8 to-transparent"
+        : "from-emerald-500/20 via-teal-500/8 to-transparent",
       statusLabel: "Memoria RAM efímera",
       statusActive: false,
       icon: Sparkles,
-      chips: ["CSPRNG Rust", "Diceware ES/EN", "BIP-39", "Argon2id Vault", "QR Offline"],
+      chips: ["CSPRNG Rust", "Diceware", "BIP-39", "Argon2id", "QR Offline"],
     },
   ];
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-y-auto bg-[#07090F] text-slate-100">
-      {/* Ambient cyber backdrop */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden"
-        style={{
-          background:
-            "radial-gradient(ellipse 75% 45% at 15% 0%, rgba(0, 229, 255, 0.11), transparent 60%), radial-gradient(ellipse 65% 45% at 88% 8%, rgba(139, 92, 246, 0.10), transparent 58%), radial-gradient(ellipse 55% 40% at 50% 100%, rgba(16, 185, 129, 0.08), transparent 60%)",
-        }}
-      />
+    <div
+      className="mod-hub relative flex h-full w-full flex-col overflow-y-auto"
+      data-hub-theme={hubTheme}
+    >
+      {/* Liquid Glass ambient mesh backdrop */}
+      <div aria-hidden="true" className="hub-mesh-bg pointer-events-none fixed inset-0" />
 
       <div className="cipherone-safe-top cipherone-safe-bottom relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 sm:px-6">
-        {/* Top Master Bar */}
+        {/* Top Liquid Glass Header */}
         <header className="flex items-center justify-between gap-3 py-4 sm:py-6">
-          <div className="flex items-center gap-3">
-            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl border border-cyan-400/35 bg-[#0B101B] shadow-[0_0_24px_rgba(0,229,255,0.22)]">
+          <div className="flex items-center gap-3.5">
+            <button
+              type="button"
+              onClick={() => setPrefsOpen(true)}
+              title="Cambiar logo o tema Liquid Glass"
+              className="group relative h-13 w-13 shrink-0 overflow-hidden rounded-[1.15rem] p-0.5 shadow-xl ring-1 ring-white/25 transition active:scale-95"
+            >
               <img
-                src="/cipherone-logo.png"
+                src={activeLogo.src}
                 alt="CipherOne"
-                className="h-full w-full object-cover"
+                className="h-full w-full rounded-[1rem] object-cover transition duration-300 group-hover:scale-105"
               />
-            </div>
+            </button>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                  Cipher<span className="text-cyan-400">One</span>
+                <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
+                  Cipher<span className="hub-accent-text">One</span>
                 </h1>
-                <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
-                  v1.0.0
+                <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
+                  v1.1.0
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Master Suite de Ciberseguridad Offline-First
+              <p className="hub-muted text-xs">
+                Master Suite Offline-First · {activeTheme.name}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onLockAll}
-            disabled={lockingAll}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-95 ${
-              anyUnlocked
-                ? "border-amber-400/50 bg-amber-500/15 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.2)] hover:bg-amber-500/25"
-                : "border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700 hover:text-white"
-            }`}
-            title="Bloquear todas las bóvedas, limpiar RAM y vaciar portapapeles"
-          >
-            <Lock className="h-3.5 w-3.5" />
-            <span>{anyUnlocked ? "Lock All" : "Zeroize"}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {/* Quick Light/Dark Toggle */}
+            <button
+              type="button"
+              onClick={toggleLightDarkQuick}
+              className="hub-glass-pill inline-flex h-9 w-9 items-center justify-center rounded-2xl transition active:scale-95"
+              title={isLight ? "Cambiar a modo oscuro" : "Cambiar a modo claro"}
+              aria-label="Cambiar modo claro/oscuro"
+            >
+              {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+
+            {/* Customize Hub (Logos, Liquid Glass Themes, Biometrics) */}
+            <button
+              type="button"
+              onClick={() => setPrefsOpen(true)}
+              className="hub-glass-pill inline-flex items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-semibold transition active:scale-95"
+              title="Logos, temas Liquid Glass y bloqueos biométricos"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 hub-accent-text" />
+              <span className="hidden sm:inline">Estilo</span>
+            </button>
+
+            {/* Global Lock All / Zeroize */}
+            <button
+              type="button"
+              onClick={onLockAll}
+              disabled={lockingAll}
+              className={`inline-flex items-center gap-1.5 rounded-2xl border px-3 py-2 text-xs font-semibold transition active:scale-95 ${
+                anyUnlocked
+                  ? "border-amber-400/50 bg-amber-500/20 text-amber-300 shadow-[0_0_20px_rgba(245,158,11,0.22)] hover:bg-amber-500/30"
+                  : "hub-glass-pill"
+              }`}
+              title="Bloquear todas las bóvedas, limpiar RAM y vaciar portapapeles"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>{anyUnlocked ? "Lock All" : "Zeroize"}</span>
+            </button>
+          </div>
         </header>
 
         {/* Security Status Pill Strip */}
-        <div className="mb-5 flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-emerald-300">
+        <div className="mb-5 flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-3 py-1 font-medium text-emerald-400">
             <WifiOff className="h-3 w-3" />
             100% Offline
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-slate-300">
-            <Cpu className="h-3 w-3 text-cyan-400" />
+          <span className="hub-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium">
+            <Cpu className="h-3 w-3 hub-accent-text" />
             3 Motores Rust Nativos
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-2.5 py-1 text-slate-300">
+          <span className="hub-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium">
             <ShieldCheck className="h-3 w-3 text-violet-400" />
-            Auto-Lock &amp; RAM Zeroize
+            Liquid Glass · RAM Zeroize
           </span>
         </div>
 
-        {/* 3 Main Module Cards */}
+        {/* 3 Main Module Liquid Glass Cards */}
         <main className="grid flex-1 grid-cols-1 gap-4 pb-6 md:grid-cols-3 md:items-stretch">
           {cards.map((card) => {
             const Icon = card.icon;
+            const gateOn = biometricGates[card.id];
             return (
-              <button
+              <div
                 key={card.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectModule(card.id)}
-                className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border bg-[#0D121D]/90 p-5 text-left shadow-xl transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#111827] active:scale-[0.985] ${card.accentBorder}`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelectModule(card.id);
+                  }
+                }}
+                className="hub-glass-card group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[1.85rem] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985]"
               >
+                {/* Specular glass edge highlight */}
                 <div
                   aria-hidden="true"
-                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-80 transition-opacity group-hover:opacity-100 ${card.accentGlow}`}
+                  className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
+                />
+                {/* Soft color tint */}
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 bg-gradient-to-br opacity-85 transition-opacity group-hover:opacity-100 ${card.accentGlow}`}
                 />
 
                 <div className="relative z-10 space-y-4">
                   {/* Card Header */}
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-white/10 bg-[#07090F] shadow-lg">
+                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl shadow-lg ring-1 ring-white/20">
                         <img
                           src={card.logo}
                           alt={card.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                         />
                       </div>
                       <div>
-                        <h2 className="text-lg font-bold tracking-tight text-white">
-                          {card.name}
-                        </h2>
+                        <h2 className="text-lg font-bold tracking-tight">{card.name}</h2>
                         <div className={`text-[11px] font-semibold ${card.accentText}`}>
                           {card.edition}
                         </div>
                       </div>
                     </div>
 
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:border-white/25 group-hover:text-white">
-                      <ChevronRight className="h-4 w-4" />
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {/* Quick per-app biometric lock toggle right from the Hub */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleBiometricGate(card.id, !gateOn);
+                        }}
+                        title={
+                          gateOn
+                            ? `Desactivar bloqueo ${biometricCap.label} para ${card.name}`
+                            : `Activar bloqueo ${biometricCap.label} para ${card.name}`
+                        }
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition active:scale-90 ${
+                          gateOn
+                            ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-300 shadow-[0_0_14px_rgba(6,182,212,0.28)]"
+                            : "hub-glass-subtle opacity-75 hover:opacity-100"
+                        }`}
+                      >
+                        <BioIcon className="h-4 w-4" />
+                      </button>
+
+                      <span className="hub-glass-subtle flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition group-hover:translate-x-0.5">
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    </div>
                   </div>
 
                   {/* Description */}
-                  <p className="text-xs leading-relaxed text-slate-300 sm:text-[13px]">
+                  <p className="hub-muted text-xs leading-relaxed sm:text-[13px]">
                     {card.subtitle}
                   </p>
 
@@ -220,7 +328,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                     {card.chips.map((chip) => (
                       <span
                         key={chip}
-                        className="rounded-lg border border-white/10 bg-black/30 px-2 py-0.5 font-mono text-[10px] text-slate-300"
+                        className="hub-glass-subtle rounded-lg px-2 py-0.5 font-mono text-[10px]"
                       >
                         {chip}
                       </span>
@@ -230,42 +338,243 @@ export const MasterHub: React.FC<MasterHubProps> = ({
 
                 {/* Card Footer Status */}
                 <div className="relative z-10 mt-5 flex items-center justify-between border-t border-white/10 pt-3.5">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                      card.statusActive
-                        ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
-                        : "border-white/10 bg-white/5 text-slate-400"
-                    }`}
-                  >
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        card.statusActive ? "animate-pulse bg-emerald-400" : "bg-slate-500"
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        card.statusActive
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-400"
+                          : "hub-glass-subtle"
                       }`}
-                    />
-                    {card.statusLabel}
-                  </span>
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          card.statusActive ? "animate-pulse bg-emerald-400" : "bg-slate-400"
+                        }`}
+                      />
+                      {card.statusLabel}
+                    </span>
 
-                  <span className={`inline-flex items-center gap-1 text-xs font-semibold ${card.accentText}`}>
+                    {gateOn && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
+                        <Lock className="h-2.5 w-2.5" />
+                        {biometricCap.label}
+                      </span>
+                    )}
+                  </div>
+
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs font-semibold ${card.accentText}`}
+                  >
                     <Icon className="h-3.5 w-3.5" />
                     Abrir
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </main>
 
-        {/* Footer */}
-        <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 py-3.5 text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-1.5">
-            <Shield className="h-3.5 w-3.5 text-cyan-400/80" />
-            Almacenamiento aislado por módulo · Sin telemetría · CSP estricto
-          </span>
-          <span className="font-mono text-[10px] text-slate-600">
-            com.voidechoes7.cipherone
+        {/* Bottom Zero-Knowledge Footer */}
+        <footer className="hub-muted flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-3 text-[11px]">
+          <div className="flex items-center gap-1.5">
+            <Shield className="h-3.5 w-3.5 hub-accent-text" />
+            <span>Zero-Knowledge · Sin telemetría · Criptografía local</span>
+          </div>
+          <span className="font-mono text-[10px]">
+            Logo: {activeLogo.name} · {activeTheme.mode === "light" ? "Light" : "Dark"} Glass
           </span>
         </footer>
       </div>
+
+      {/* Liquid Glass Personalization & Security Modal */}
+      {prefsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-3 backdrop-blur-md sm:items-center"
+          onClick={() => setPrefsOpen(false)}
+        >
+          <div
+            className="hub-glass-card relative max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-[2rem] p-5 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Palette className="h-5 w-5 hub-accent-text" />
+                <div>
+                  <h2 className="text-base font-bold">Personalizar CipherOne</h2>
+                  <p className="hub-muted text-[11px]">
+                    Logo de la app, temas iOS Liquid Glass y biometría por módulo
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrefsOpen(false)}
+                className="hub-glass-subtle flex h-8 w-8 items-center justify-center rounded-full transition active:scale-90"
+                aria-label="Cerrar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* 1. In-App Logo Switcher */}
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider opacity-80">
+                Logo de CipherOne
+              </h3>
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                {HUB_LOGOS.map((logo) => {
+                  const selected = logo.id === hubLogo;
+                  return (
+                    <button
+                      key={logo.id}
+                      type="button"
+                      onClick={() => onChangeLogo(logo.id)}
+                      className={`relative flex flex-col items-center gap-1.5 rounded-2xl border p-2 text-center transition active:scale-95 ${
+                        selected
+                          ? "border-cyan-400 bg-cyan-500/15 shadow-[0_0_18px_rgba(6,182,212,0.28)]"
+                          : "hub-glass-subtle"
+                      }`}
+                    >
+                      <div className="relative h-12 w-12 overflow-hidden rounded-xl ring-1 ring-white/20">
+                        <img
+                          src={logo.src}
+                          alt={logo.name}
+                          className="h-full w-full object-cover"
+                        />
+                        {selected && (
+                          <span className="absolute right-0.5 bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-cyan-500 text-white shadow">
+                            <Check className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="line-clamp-1 text-[10px] font-semibold">{logo.tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 2. Liquid Glass Themes (Dark & Light) */}
+            <section className="mt-5 space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider opacity-80">
+                Temas iOS Liquid Glass (Light &amp; Dark)
+              </h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                {HUB_THEMES.map((theme) => {
+                  const selected = theme.id === hubTheme;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() => onChangeTheme(theme.id)}
+                      className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition active:scale-95 ${
+                        selected
+                          ? "border-cyan-400 bg-cyan-500/15 shadow-[0_0_16px_rgba(6,182,212,0.24)]"
+                          : "hub-glass-subtle"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <span className="truncate">{theme.name}</span>
+                          {theme.mode === "light" ? (
+                            <Sun className="h-3 w-3 shrink-0 text-amber-400" />
+                          ) : (
+                            <Moon className="h-3 w-3 shrink-0 text-sky-400" />
+                          )}
+                        </div>
+                        <div className="hub-muted truncate text-[10px]">{theme.subtitle}</div>
+                      </div>
+                      <div className="flex shrink-0 -space-x-1">
+                        {theme.swatch.map((hex, i) => (
+                          <span
+                            key={i}
+                            className="h-4 w-4 rounded-full ring-1 ring-white/40"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 3. Per-App Independent Biometric Lock & Splash Presentation */}
+            <section className="mt-5 space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider opacity-80">
+                Seguridad y Presentación por App
+              </h3>
+
+              <div className="hub-glass-subtle flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+                <div>
+                  <div className="text-xs font-semibold">Pantalla de presentación por app</div>
+                  <div className="hub-muted text-[10px]">
+                    Muestra la tarjeta de bienvenida de cada módulo al abrirlo
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showIntro}
+                  onClick={() => onToggleShowIntro(!showIntro)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                    showIntro
+                      ? "border-cyan-400/50 bg-cyan-500"
+                      : "border-white/15 bg-slate-600/50"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
+                      showIntro ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {(["vault", "pass", "genx"] as const).map((mod) => {
+                const label =
+                  mod === "vault" ? "CipherVault" : mod === "pass" ? "CipherPass" : "CipherGenX";
+                const enabled = biometricGates[mod];
+                return (
+                  <div
+                    key={mod}
+                    className="hub-glass-subtle flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <BioIcon className="h-4 w-4 hub-accent-text" />
+                      <div>
+                        <div className="text-xs font-semibold">
+                          Bloquear {label} con {biometricCap.label}
+                        </div>
+                        <div className="hub-muted text-[10px]">
+                          Solicita verificación biométrica antes de abrir el módulo
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() => onToggleBiometricGate(mod, !enabled)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                        enabled
+                          ? "border-cyan-400/50 bg-cyan-500"
+                          : "border-white/15 bg-slate-600/50"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
+                          enabled ? "translate-x-5" : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </section>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

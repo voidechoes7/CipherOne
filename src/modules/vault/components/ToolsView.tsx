@@ -26,16 +26,24 @@ import { Select } from "./ui/select";
 import { Separator } from "./ui/separator";
 
 export const ToolsView: React.FC = () => {
+  const isMobile =
+    typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   // Standalone file encryptor (.zip, .7z, etc. -> .cvxenc)
   const [standaloneMode, setStandaloneMode] = React.useState<"encrypt" | "decrypt">("encrypt");
   const [srcFile, setSrcFile] = React.useState("");
   const [dstFile, setDstFile] = React.useState("");
   const [suite, setSuite] = React.useState<CipherSuite>("xchacha20-poly1305");
-  const [kdfProfile, setKdfProfile] = React.useState<KdfProfile>("desktop");
+  const [kdfProfile, setKdfProfile] = React.useState<KdfProfile>(isMobile ? "mobile" : "desktop");
   const [filePassword, setFilePassword] = React.useState("");
   const [fileBusy, setFileBusy] = React.useState(false);
   const [fileStatus, setFileStatus] = React.useState<string | null>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
+
+  // Cross-platform ZIP / 7z archive utility
+  const [archiveBusy, setArchiveBusy] = React.useState(false);
+  const [archiveStatus, setArchiveStatus] = React.useState<string | null>(null);
+  const [archiveError, setArchiveError] = React.useState<string | null>(null);
 
   // Cryptomator Format 8 interop reader
   const [cmPath, setCmPath] = React.useState("");
@@ -47,10 +55,73 @@ export const ToolsView: React.FC = () => {
   const [cmError, setCmError] = React.useState<string | null>(null);
   const [cmNotice, setCmNotice] = React.useState<string | null>(null);
 
+  const handleCompressToZip = async () => {
+    setArchiveError(null);
+    setArchiveStatus(null);
+    const picked = await backend.pickFilesToImport();
+    if (picked.length === 0) return;
+    setArchiveBusy(true);
+    try {
+      const dstZip = isMobile
+        ? undefined
+        : (await backend.pickExportDestination("cipherone-archive.zip")) ?? undefined;
+      if (!isMobile && !dstZip) {
+        setArchiveBusy(false);
+        return;
+      }
+      const saved = await backend.compressPathsToZip(picked, dstZip);
+      setArchiveStatus(`Created ZIP archive → ${saved}`);
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
+
+  const handleExtractArchive = async () => {
+    setArchiveError(null);
+    setArchiveStatus(null);
+    const picked = await backend.pickArchiveFile();
+    if (!picked) return;
+    setArchiveBusy(true);
+    try {
+      const dstDir = isMobile
+        ? undefined
+        : (await backend.pickFolder("Select destination folder for extracted files")) ?? undefined;
+      if (!isMobile && !dstDir) {
+        setArchiveBusy(false);
+        return;
+      }
+      const outDir = await backend.extractArchive(picked, dstDir);
+      setArchiveStatus(`Extracted archive safely → ${outDir}`);
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
+
   const handlePickSrcFile = async () => {
     const picked = await backend.pickFileToImport();
     if (!picked) return;
     setSrcFile(picked);
+    const decoded = decodeURIComponent(picked);
+    const baseName = decoded.split(/[\\/]/).filter(Boolean).pop() || "file";
+    if (isMobile) {
+      try {
+        const exportDir = await backend.defaultExportDir();
+        if (standaloneMode === "encrypt") {
+          setDstFile(`${exportDir}/${baseName}.cvxenc`);
+        } else if (baseName.endsWith(".cvxenc")) {
+          setDstFile(`${exportDir}/${baseName.slice(0, -".cvxenc".length)}`);
+        } else {
+          setDstFile(`${exportDir}/${baseName}.decrypted`);
+        }
+        return;
+      } catch {
+        // fallback below
+      }
+    }
     if (standaloneMode === "encrypt") {
       setDstFile(`${picked}.cvxenc`);
     } else if (picked.endsWith(".cvxenc")) {
@@ -160,13 +231,54 @@ export const ToolsView: React.FC = () => {
     <div className="mx-auto max-w-4xl space-y-8 p-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
-          File Locker &amp; Cryptomator Interop
+          Archives, File Locker &amp; Cryptomator Interop
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Encrypt/decrypt standalone archives (<code>.zip</code>, <code>.7z</code>, etc.) or open
-          existing Cryptomator Format 8 vaults.
+          Compress &amp; extract <code>.zip</code> / <code>.7z</code> archives across iOS, Android,
+          Windows &amp; Linux, encrypt standalone <code>.cvxenc</code> files, or open Cryptomator
+          Format 8 vaults.
         </p>
       </div>
+
+      {/* Cross-Platform ZIP / 7z Archive Utility */}
+      <section className="space-y-4 rounded-lg border border-border bg-card p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <FileArchive className="h-5 w-5 text-primary" />
+            <div>
+              <h2 className="text-base font-medium">ZIP &amp; 7z Archive Engine</h2>
+              <p className="text-xs text-muted-foreground">
+                Pure-Rust Deflate ZIP compressor &amp; ZIP / 7z extractor with Zip-Slip protection.
+              </p>
+            </div>
+          </div>
+          <Badge variant="outline">iOS · Android · Desktop</Badge>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={archiveBusy}
+            onClick={() => void handleCompressToZip()}
+          >
+            <FileArchive className="h-4 w-4" />
+            {archiveBusy ? "Working…" : "Compress Files → .zip"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={archiveBusy}
+            onClick={() => void handleExtractArchive()}
+          >
+            <Download className="h-4 w-4" />
+            {archiveBusy ? "Working…" : "Extract .zip / .7z"}
+          </Button>
+        </div>
+
+        {archiveError && <p className="text-sm text-destructive">{archiveError}</p>}
+        {archiveStatus && <p className="break-all font-mono text-xs text-primary">{archiveStatus}</p>}
+      </section>
 
       {/* Standalone File Encryptor */}
       <section className="space-y-4 rounded-lg border border-border bg-card p-6">

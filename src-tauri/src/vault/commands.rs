@@ -1,3 +1,4 @@
+use std::io;
 use std::path::PathBuf;
 
 use base64::engine::general_purpose::STANDARD;
@@ -8,11 +9,88 @@ use cvz_core::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
+use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+use tempfile::TempDir;
 
+use super::archive;
 use super::registry::{self, AppSettings, KnownVault};
 use super::state::VaultAppState;
 
 const MAX_PREVIEW_BYTES: u64 = 12 * 1024 * 1024;
+
+/// Normalize a path returned by Tauri dialogs on iOS (`file://` percent-encoded URIs),
+/// Android, Windows, or Linux into a native filesystem `PathBuf`.
+fn resolve_io_path(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("File path cannot be empty".to_string());
+    }
+    if trimmed.contains('\0') {
+        return Err("File path contains invalid NUL byte".to_string());
+    }
+    if trimmed.starts_with("file://") {
+        let url = tauri::Url::parse(trimmed).map_err(|e| format!("Invalid file URI: {e}"))?;
+        return url
+            .to_file_path()
+            .map_err(|_| "Unsupported or invalid file:// URI".to_string());
+    }
+    Ok(PathBuf::from(trimmed))
+}
+
+/// Materialize an input path for reading. Supports standard paths, iOS `file://` URIs,
+/// and Android Storage Access Framework `content://` URIs (copied into a RAII temp dir).
+fn materialize_source_for_read(
+    app: &AppHandle,
+    raw: &str,
+) -> Result<(PathBuf, Option<TempDir>), String> {
+    let trimmed = raw.trim();
+    if trimmed.starts_with("content://") {
+        let url =
+            tauri::Url::parse(trimmed).map_err(|e| format!("Invalid Android content URI: {e}"))?;
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        let mut src_file = app
+            .fs()
+            .open(FilePath::Url(url.clone()), opts)
+            .map_err(|e| format!("Failed to open content URI: {e}"))?;
+        let tmp_dir = TempDir::new().map_err(|e| e.to_string())?;
+        let inferred_name = url
+            .path_segments()
+            .and_then(|mut s| s.next_back())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.replace(['/', '\\', '\0'], "_"))
+            .unwrap_or_else(|| "imported_file".to_string());
+        let dst = tmp_dir.path().join(inferred_name);
+        let mut out = std::fs::File::create(&dst).map_err(|e| e.to_string())?;
+        io::copy(&mut src_file, &mut out).map_err(|e| e.to_string())?;
+        return Ok((dst, Some(tmp_dir)));
+    }
+    Ok((resolve_io_path(trimmed)?, None))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultStorageInfo {
+    pub vaults_dir: String,
+    pub exports_dir: String,
+    pub archives_dir: String,
+    pub ios_files_visible: bool,
+}
+
+#[tauri::command]
+pub fn vault_storage_info() -> Result<VaultStorageInfo, String> {
+    Ok(VaultStorageInfo {
+        vaults_dir: registry::default_vaults_root()?
+            .to_string_lossy()
+            .to_string(),
+        exports_dir: registry::default_exports_root()?
+            .to_string_lossy()
+            .to_string(),
+        archives_dir: registry::default_archives_root()?
+            .to_string_lossy()
+            .to_string(),
+        ios_files_visible: cfg!(target_os = "ios"),
+    })
+}
 
 /// Create and return an empty, writable vault directory inside the app's
 /// platform-managed storage root (essential on Android & iOS where native
@@ -125,7 +203,22 @@ pub async fn vault_create_vault(
     password: String,
     custom_kdf: Option<Argon2Params>,
 ) -> Result<CreateVaultResult, String> {
-    let root = PathBuf::from(&path);
+    let resolved_path_str = if path.trim().is_empty() {
+        vault_default_vault_path(if name.trim().is_empty() {
+            None
+        } else {
+            Some(name.clone())
+        })?
+    } else {
+        let p = resolve_io_path(&path)?;
+        if !p.is_absolute() {
+            vault_default_vault_path(Some(p.to_string_lossy().to_string()))?
+        } else {
+            p.to_string_lossy().to_string()
+        }
+    };
+    let root = PathBuf::from(&resolved_path_str);
+    std::fs::create_dir_all(&root).map_err(|e| format!("Failed to create vault folder: {e}"))?;
     let params = custom_kdf.unwrap_or_else(|| Argon2Params::for_profile(kdf_profile));
     params.validate().map_err(|e| e.to_string())?;
 
@@ -138,11 +231,11 @@ pub async fn vault_create_vault(
 
     let summary = vault.summary();
     let display_name = if name.trim().is_empty() {
-        registry::safe_folder_name(&path)
+        registry::safe_folder_name(&resolved_path_str)
     } else {
         name.trim().to_string()
     };
-    let kv = registry::add(display_name, path)?;
+    let kv = registry::add(display_name, resolved_path_str)?;
     state.insert_session(kv.id.clone(), vault)?;
 
     Ok(CreateVaultResult {
@@ -162,10 +255,11 @@ pub fn vault_register_existing_vault(
     name: Option<String>,
     path: String,
 ) -> Result<KnownVault, String> {
+    let normalized = resolve_io_path(&path)?.to_string_lossy().to_string();
     let display = name
         .filter(|n| !n.trim().is_empty())
-        .unwrap_or_else(|| registry::safe_folder_name(&path));
-    registry::add(display, path)
+        .unwrap_or_else(|| registry::safe_folder_name(&normalized));
+    registry::add(display, normalized)
 }
 
 #[tauri::command]
@@ -375,10 +469,11 @@ pub async fn vault_import_file(
     dst_vault_path: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let src = PathBuf::from(src_path);
+    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_path)?;
     let vid = vault_id.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = _tmp_guard;
         let vault = session
             .read()
             .map_err(|_| "vault lock poisoned".to_string())?;
@@ -411,6 +506,10 @@ pub async fn vault_import_paths(
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
     let vid = vault_id.clone();
+    let mut materialized = Vec::with_capacity(paths.len());
+    for p in paths {
+        materialized.push(materialize_source_for_read(&app, &p)?);
+    }
 
     tauri::async_runtime::spawn_blocking(move || {
         let vault = session
@@ -474,8 +573,7 @@ pub async fn vault_import_paths(
             Ok(())
         }
 
-        for p in paths {
-            let disk_path = PathBuf::from(p);
+        for (disk_path, _guard) in materialized {
             import_one(
                 &vault,
                 &app,
@@ -500,7 +598,12 @@ pub async fn vault_export_file(
     dst_path: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let dst = PathBuf::from(dst_path);
+    let dst = resolve_io_path(&dst_path)?;
+    if let Some(parent) = dst.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     let vid = vault_id.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -538,7 +641,7 @@ pub async fn vault_export_dir(
     dst_parent_dir: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let dst_parent = PathBuf::from(dst_parent_dir);
+    let dst_parent = resolve_io_path(&dst_parent_dir)?;
     let vid = vault_id.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -770,6 +873,7 @@ pub fn vault_touch_activity(state: State<'_, VaultAppState>) {
 
 #[tauri::command]
 pub async fn vault_encrypt_standalone_file(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     src_path: String,
     dst_path: String,
@@ -778,10 +882,16 @@ pub async fn vault_encrypt_standalone_file(
     kdf_profile: KdfProfile,
 ) -> Result<u64, String> {
     state.touch();
-    let src = PathBuf::from(src_path);
-    let dst = PathBuf::from(dst_path);
+    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_path)?;
+    let dst = resolve_io_path(&dst_path)?;
+    if let Some(parent) = dst.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     let params = Argon2Params::for_profile(kdf_profile);
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = _tmp_guard;
         cvz_core::standalone::encrypt_standalone_file(&src, &dst, &password, suite, params)
             .map_err(|e| e.to_string())
     })
@@ -791,17 +901,133 @@ pub async fn vault_encrypt_standalone_file(
 
 #[tauri::command]
 pub async fn vault_decrypt_standalone_file(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     src_path: String,
     dst_path: String,
     password: String,
 ) -> Result<u64, String> {
     state.touch();
-    let src = PathBuf::from(src_path);
-    let dst = PathBuf::from(dst_path);
+    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_path)?;
+    let dst = resolve_io_path(&dst_path)?;
+    if let Some(parent) = dst.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = _tmp_guard;
         cvz_core::standalone::decrypt_standalone_file(&src, &dst, &password)
             .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+pub async fn vault_export_as_zip(
+    state: State<'_, VaultAppState>,
+    vault_id: String,
+    src_vault_dir: String,
+    dst_zip_path: String,
+) -> Result<u64, String> {
+    let session = state.get_session(&vault_id)?;
+    let dst = resolve_io_path(&dst_zip_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = session
+            .read()
+            .map_err(|_| "vault lock poisoned".to_string())?;
+        archive::export_vault_to_zip(&vault, &src_vault_dir, &dst)
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn vault_export_encrypted_zip(
+    state: State<'_, VaultAppState>,
+    vault_id: String,
+    src_vault_dir: String,
+    dst_cvxenc_path: String,
+    password: String,
+    suite: CipherSuite,
+    kdf_profile: KdfProfile,
+) -> Result<u64, String> {
+    let session = state.get_session(&vault_id)?;
+    let dst = resolve_io_path(&dst_cvxenc_path)?;
+    let params = Argon2Params::for_profile(kdf_profile);
+    tauri::async_runtime::spawn_blocking(move || {
+        let tmp_dir = TempDir::new().map_err(|e| e.to_string())?;
+        let tmp_zip = tmp_dir.path().join("bundle.zip");
+        {
+            let vault = session
+                .read()
+                .map_err(|_| "vault lock poisoned".to_string())?;
+            archive::export_vault_to_zip(&vault, &src_vault_dir, &tmp_zip)?;
+        }
+        cvz_core::standalone::encrypt_standalone_file(&tmp_zip, &dst, &password, suite, params)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+pub async fn vault_import_archive(
+    app: AppHandle,
+    state: State<'_, VaultAppState>,
+    vault_id: String,
+    archive_path: String,
+    dst_vault_dir: String,
+) -> Result<u64, String> {
+    let session = state.get_session(&vault_id)?;
+    let (src, _tmp_guard) = materialize_source_for_read(&app, &archive_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = _tmp_guard;
+        let vault = session
+            .read()
+            .map_err(|_| "vault lock poisoned".to_string())?;
+        archive::import_archive_into_vault(&vault, &src, &dst_vault_dir)
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+pub async fn vault_compress_paths_to_zip(
+    app: AppHandle,
+    state: State<'_, VaultAppState>,
+    src_paths: Vec<String>,
+    dst_zip_path: String,
+) -> Result<u64, String> {
+    state.touch();
+    let dst = resolve_io_path(&dst_zip_path)?;
+    let mut materialized = Vec::with_capacity(src_paths.len());
+    for raw in src_paths {
+        materialized.push(materialize_source_for_read(&app, &raw)?);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths: Vec<PathBuf> = materialized.iter().map(|(p, _)| p.clone()).collect();
+        archive::zip_paths_to_file(&paths, &dst)
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+pub async fn vault_extract_archive(
+    app: AppHandle,
+    state: State<'_, VaultAppState>,
+    archive_path: String,
+    dst_dir: String,
+) -> Result<u64, String> {
+    state.touch();
+    let (src, _tmp_guard) = materialize_source_for_read(&app, &archive_path)?;
+    let dst = resolve_io_path(&dst_dir)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = _tmp_guard;
+        archive::extract_archive_auto(&src, &dst)
     })
     .await
     .map_err(|_| "background task failed".to_string())?
@@ -813,7 +1039,7 @@ pub async fn vault_open_cryptomator_vault(
     path: String,
     password: String,
 ) -> Result<cvz_core::cryptomator::CryptomatorVaultInfo, String> {
-    let root = PathBuf::from(path);
+    let root = resolve_io_path(&path)?;
     let cm = tauri::async_runtime::spawn_blocking(move || {
         cvz_core::cryptomator::CryptomatorVault::open(&root, &password).map_err(|e| e.to_string())
     })
@@ -847,7 +1073,12 @@ pub async fn vault_export_cryptomator_file(
     dst_path: String,
 ) -> Result<u64, String> {
     let cm = state.get_cryptomator()?;
-    let dst = PathBuf::from(dst_path);
+    let dst = resolve_io_path(&dst_path)?;
+    if let Some(parent) = dst.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     tauri::async_runtime::spawn_blocking(move || {
         cm.export_file(&src_vault_path, &dst)
             .map_err(|e| e.to_string())

@@ -10,12 +10,17 @@ const MODULE_DIR_NAME: &str = "ciphervault";
 const VAULTS_FILE: &str = "vaults.json";
 const SETTINGS_FILE: &str = "settings.json";
 
-static APP_BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
+static APP_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
+static APP_STORAGE_ROOT: OnceLock<PathBuf> = OnceLock::new();
 
-/// Initialize the platform-guaranteed writable app data directory from Tauri's
-/// `PathResolver` under `app_local_data_dir/ciphervault/`.
-pub fn init_base_dir(dir: PathBuf) {
-    let _ = APP_BASE_DIR.set(dir);
+/// Initialize the platform-guaranteed writable directories from Tauri's `PathResolver`.
+///
+/// - `config_dir`: private app config (`vaults.json`, `settings.json`).
+/// - `storage_root`: user-accessible storage root (on iOS, `Documents/CipherVault`,
+///   directly visible inside the iOS Files app under **On My iPhone → CipherOne**).
+pub fn init_storage_dirs(config_dir: PathBuf, storage_root: PathBuf) {
+    let _ = APP_CONFIG_DIR.set(config_dir);
+    let _ = APP_STORAGE_ROOT.set(storage_root);
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,7 +46,7 @@ impl Default for AppSettings {
 }
 
 pub fn cfg_dir() -> Result<PathBuf, String> {
-    let dir = if let Some(base) = APP_BASE_DIR.get() {
+    let dir = if let Some(base) = APP_CONFIG_DIR.get() {
         base.clone()
     } else {
         let base =
@@ -54,8 +59,20 @@ pub fn cfg_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+pub fn storage_root() -> Result<PathBuf, String> {
+    let dir = if let Some(root) = APP_STORAGE_ROOT.get() {
+        root.clone()
+    } else {
+        cfg_dir()?
+    };
+    if !dir.exists() {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(dir)
+}
+
 pub fn default_vaults_root() -> Result<PathBuf, String> {
-    let dir = cfg_dir()?.join("vaults");
+    let dir = storage_root()?.join("vaults");
     if !dir.exists() {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     }
@@ -63,7 +80,15 @@ pub fn default_vaults_root() -> Result<PathBuf, String> {
 }
 
 pub fn default_exports_root() -> Result<PathBuf, String> {
-    let dir = cfg_dir()?.join("exports");
+    let dir = storage_root()?.join("exports");
+    if !dir.exists() {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(dir)
+}
+
+pub fn default_archives_root() -> Result<PathBuf, String> {
+    let dir = storage_root()?.join("archives");
     if !dir.exists() {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     }

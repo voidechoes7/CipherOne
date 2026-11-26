@@ -35,11 +35,17 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
   onOpenChange,
   onCreated,
 }) => {
+  const isMobile =
+    typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isIOS =
+    typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
   const [name, setName] = React.useState("");
   const [path, setPath] = React.useState("");
+  const [customPathEdited, setCustomPathEdited] = React.useState(false);
   const [suite, setSuite] = React.useState<CipherSuite>("xchacha20-poly1305");
-  const [kdfChoice, setKdfChoice] = React.useState<KdfChoice>("desktop");
-  const [memoryMiB, setMemoryMiB] = React.useState(256);
+  const [kdfChoice, setKdfChoice] = React.useState<KdfChoice>(isMobile ? "mobile" : "desktop");
+  const [memoryMiB, setMemoryMiB] = React.useState(isMobile ? 64 : 256);
   const [iterations, setIterations] = React.useState(3);
   const [parallelism, setParallelism] = React.useState(1);
   const [password, setPassword] = React.useState("");
@@ -56,9 +62,10 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
   const reset = () => {
     setName("");
     setPath("");
+    setCustomPathEdited(false);
     setSuite("xchacha20-poly1305");
-    setKdfChoice("desktop");
-    setMemoryMiB(256);
+    setKdfChoice(isMobile ? "mobile" : "desktop");
+    setMemoryMiB(isMobile ? 64 : 256);
     setIterations(3);
     setParallelism(1);
     setPassword("");
@@ -79,41 +86,50 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
     onOpenChange(nextOpen);
   };
 
-  const isMobile =
-    typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
   React.useEffect(() => {
-    if (open && isMobile && !path) {
-      void backend
-        .defaultVaultPath(name.trim() || "Vault")
-        .then((p) => setPath((prev) => prev || p))
-        .catch(() => undefined);
-    }
-  }, [open, isMobile, path, name]);
+    if (!open || !isMobile || customPathEdited) return;
+    let cancelled = false;
+    void backend
+      .defaultVaultPath(name.trim() || "MyVault")
+      .then((p) => {
+        if (!cancelled) setPath(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isMobile, customPathEdited, name]);
 
   const handlePickFolder = async () => {
     setError(null);
     const picked = await backend.pickFolder("Select empty folder for new vault");
     if (picked) {
+      setCustomPathEdited(true);
       setPath(picked);
       return;
     }
-    if (isMobile) {
-      try {
-        const autoPath = await backend.defaultVaultPath(name.trim() || "Vault");
-        setPath(autoPath);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      }
+    try {
+      const autoPath = await backend.defaultVaultPath(name.trim() || "MyVault");
+      setCustomPathEdited(false);
+      setPath(autoPath);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!path.trim()) {
-      setError("Select a destination folder.");
-      return;
+
+    let resolvedPath = path.trim();
+    if (!resolvedPath) {
+      try {
+        resolvedPath = await backend.defaultVaultPath(name.trim() || "MyVault");
+        setPath(resolvedPath);
+      } catch {
+        setError("Select a destination folder.");
+        return;
+      }
     }
     if (!strength.meetsPolicy) {
       setError(`Password must be at least ${MIN_PASSWORD_CHARS} characters.`);
@@ -124,11 +140,13 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
       return;
     }
 
-    let kdfProfile: KdfProfile = "desktop";
+    let kdfProfile: KdfProfile = isMobile ? "mobile" : "desktop";
     let customKdf: CustomArgon2Params | undefined;
 
     if (kdfChoice === "mobile") {
       kdfProfile = "mobile";
+    } else if (kdfChoice === "desktop") {
+      kdfProfile = "desktop";
     } else if (kdfChoice === "high") {
       kdfProfile = "desktop";
       customKdf = { m_cost: 512 * 1024, t_cost: 4, p_cost: 2 };
@@ -155,8 +173,8 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
     setBusy(true);
     try {
       const res = await backend.createVault({
-        name: name.trim() || "Vault",
-        path: path.trim(),
+        name: name.trim() || "MyVault",
+        path: resolvedPath,
         suite,
         kdfProfile,
         password,
@@ -262,24 +280,36 @@ export const CreateVaultWizard: React.FC<CreateVaultWizardProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="vault-folder">Empty Folder</Label>
+                <Label htmlFor="vault-folder">
+                  {isIOS ? "Encrypted Folder (iOS Files)" : "Empty Folder"}
+                </Label>
                 <div className="flex gap-2">
                   <Input
                     id="vault-folder"
                     placeholder="/path/to/empty-folder"
                     value={path}
-                    onChange={(e) => setPath(e.target.value)}
+                    onChange={(e) => {
+                      setCustomPathEdited(true);
+                      setPath(e.target.value);
+                    }}
                   />
                   <Button type="button" variant="outline" onClick={handlePickFolder}>
                     <FolderOpen className="h-4 w-4" />
-                    {isMobile ? "App Folder" : "Browse"}
+                    {isMobile ? "Auto Path" : "Browse"}
                   </Button>
                 </div>
-                {isMobile && (
-                  <p className="text-[11px] text-muted-foreground">
-                    Android &amp; iOS store vaults inside private app storage automatically.
+                {isIOS ? (
+                  <p className="text-[11px] text-primary/90">
+                    Visible in iOS Files app → On My iPhone → CipherOne → CipherVault → vaults.
+                    You can copy or back up this encrypted folder across iOS, Windows, Linux &amp;
+                    Android.
                   </p>
-                )}
+                ) : isMobile ? (
+                  <p className="text-[11px] text-muted-foreground">
+                    Stored in CipherVault app storage automatically. You can export as .zip or
+                    .zip.cvxenc anytime.
+                  </p>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

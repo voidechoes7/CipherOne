@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  FileArchive,
   FileText,
   Folder,
   FolderPlus,
@@ -74,6 +75,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const [filter, setFilter] = React.useState<FilterKind>("all");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [archiveBusy, setArchiveBusy] = React.useState(false);
   const [preview, setPreview] = React.useState<{
     name: string;
     payload: PreviewPayload;
@@ -228,10 +231,12 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   const handleExport = async (entry: VaultEntry) => {
     setError(null);
+    setNotice(null);
     const dst = await backend.pickExportDestination(entry.name);
     if (!dst) return;
     try {
-      await backend.exportFile(vault.id, entry.path, dst);
+      const bytes = await backend.exportFile(vault.id, entry.path, dst);
+      setNotice(`Exported "${entry.name}" (${formatBytes(bytes)}) → ${dst}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -239,6 +244,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   const handleExportDir = async (entry: VaultEntry) => {
     setError(null);
+    setNotice(null);
     let dstParent = await backend.pickFolder(`Select destination folder for "${entry.name}"`);
     if (!dstParent) {
       const isMobile =
@@ -252,9 +258,49 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       }
     }
     try {
-      await backend.exportDir(vault.id, entry.path, dstParent);
+      const bytes = await backend.exportDir(vault.id, entry.path, dstParent);
+      setNotice(`Exported folder "${entry.name}" (${formatBytes(bytes)}) → ${dstParent}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleImportArchive = async () => {
+    setError(null);
+    setNotice(null);
+    const picked = await backend.pickArchiveFile();
+    if (!picked) return;
+    setArchiveBusy(true);
+    try {
+      const bytes = await backend.importArchive(vault.id, picked, cwd);
+      await loadDirectory(cwd);
+      setNotice(`Extracted & encrypted archive (${formatBytes(bytes)}) into ${cwd}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
+
+  const handleExportZip = async () => {
+    setError(null);
+    setNotice(null);
+    const baseName =
+      cwd === "/"
+        ? `${vault.name.replace(/[^a-zA-Z0-9._-]+/g, "_") || "vault"}.zip`
+        : `${cwd.split("/").filter(Boolean).pop() || "folder"}.zip`;
+    const isMobile =
+      typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const dstZip = isMobile ? undefined : (await backend.pickExportDestination(baseName)) ?? undefined;
+    if (!isMobile && !dstZip) return;
+    setArchiveBusy(true);
+    try {
+      const savedPath = await backend.exportAsZip(vault.id, cwd, dstZip);
+      setNotice(`Exported ZIP archive → ${savedPath}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiveBusy(false);
     }
   };
 
@@ -368,6 +414,24 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             <FolderUp className="h-4 w-4" />
             Import Folder
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={archiveBusy}
+            onClick={handleImportArchive}
+          >
+            <FileArchive className="h-4 w-4" />
+            Import .zip/.7z
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={archiveBusy}
+            onClick={handleExportZip}
+          >
+            <Download className="h-4 w-4" />
+            Export .zip
+          </Button>
           <Button size="sm" onClick={handleImportFiles}>
             <Upload className="h-4 w-4" />
             Import Files
@@ -457,6 +521,19 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       {error && (
         <div className="border-b border-destructive/40 bg-destructive/10 px-6 py-3 text-sm text-destructive">
           {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="flex items-center justify-between gap-3 border-b border-primary/35 bg-primary/10 px-6 py-2.5 text-xs text-primary">
+          <span className="truncate font-mono">{notice}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold hover:bg-primary/15"
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

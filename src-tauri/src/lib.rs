@@ -68,18 +68,28 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // Initialize isolated per-module storage directories under app_local_data_dir:
-            //   app_local_data_dir/ciphervault/
-            //   app_local_data_dir/cipherpass/
-            //   app_local_data_dir/ciphergenx/
+            // Initialize isolated per-module storage directories:
+            // - Private config: app_local_data_dir/{ciphervault,cipherpass,ciphergenx}/
+            // - On iOS, CipherVault vaults/exports/archives live inside Documents/CipherVault
+            //   so they appear directly in the iOS Files app (On My iPhone -> CipherOne).
             if let Ok(base) = app
                 .path()
                 .app_local_data_dir()
                 .or_else(|_| app.path().app_data_dir())
             {
-                let vault_dir = base.join("ciphervault");
-                let _ = std::fs::create_dir_all(&vault_dir);
-                vault::registry::init_base_dir(vault_dir);
+                let vault_cfg_dir = base.join("ciphervault");
+                let _ = std::fs::create_dir_all(&vault_cfg_dir);
+
+                let vault_storage_root = if cfg!(target_os = "ios") {
+                    app.path()
+                        .document_dir()
+                        .map(|d| d.join("CipherVault"))
+                        .unwrap_or_else(|_| vault_cfg_dir.clone())
+                } else {
+                    vault_cfg_dir.clone()
+                };
+                let _ = std::fs::create_dir_all(&vault_storage_root);
+                vault::registry::init_storage_dirs(vault_cfg_dir, vault_storage_root);
 
                 let pass_dir = base.join("cipherpass");
                 let _ = std::fs::create_dir_all(&pass_dir);
@@ -99,6 +109,7 @@ pub fn run() {
             cipherone_security_status,
             cipherone_lock_all,
             // CipherVault (Fortress — full version, no trial/access gate)
+            vault::commands::vault_storage_info,
             vault::commands::vault_default_vault_path,
             vault::commands::vault_default_export_dir,
             vault::commands::vault_list_vaults,
@@ -132,6 +143,11 @@ pub fn run() {
             vault::commands::vault_touch_activity,
             vault::commands::vault_encrypt_standalone_file,
             vault::commands::vault_decrypt_standalone_file,
+            vault::commands::vault_export_as_zip,
+            vault::commands::vault_export_encrypted_zip,
+            vault::commands::vault_import_archive,
+            vault::commands::vault_compress_paths_to_zip,
+            vault::commands::vault_extract_archive,
             vault::commands::vault_open_cryptomator_vault,
             vault::commands::vault_close_cryptomator_vault,
             vault::commands::vault_list_cryptomator_dir,

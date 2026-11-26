@@ -74,6 +74,15 @@ export interface CryptomatorVaultInfo {
   cipher_combo: string;
 }
 
+export interface VaultStorageInfo {
+  platform: string;
+  storage_root: string;
+  vaults_root: string;
+  exports_root: string;
+  archives_root: string;
+  ios_files_visible: boolean;
+}
+
 export interface Backend {
   listVaults(): Promise<VaultInfo[]>;
   createVault(args: {
@@ -137,16 +146,34 @@ export interface Backend {
   closeCryptomatorVault(): Promise<boolean>;
   listCryptomatorDir(path: string): Promise<VaultEntry[]>;
   exportCryptomatorFile(srcVaultPath: string, dstPath: string): Promise<number>;
+  storageInfo(): Promise<VaultStorageInfo>;
+  exportAsZip(vaultId: string, srcVaultDir: string, dstZipPath?: string): Promise<string>;
+  exportEncryptedZip(args: {
+    vaultId: string;
+    srcVaultDir: string;
+    password: string;
+    suite: CipherSuite;
+    kdfProfile: KdfProfile;
+    dstPath?: string;
+  }): Promise<string>;
+  importArchive(vaultId: string, srcArchivePath: string, dstVaultDir: string): Promise<number>;
+  compressPathsToZip(paths: string[], dstZipPath?: string): Promise<string>;
+  extractArchive(srcArchivePath: string, dstDir?: string): Promise<string>;
   defaultVaultPath(name?: string): Promise<string>;
   defaultExportDir(): Promise<string>;
   pickFolder(title: string): Promise<string | null>;
   pickFileToImport(): Promise<string | null>;
   pickFilesToImport(): Promise<string[]>;
+  pickArchiveFile(): Promise<string | null>;
   pickExportDestination(defaultName: string): Promise<string | null>;
 }
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function isMobileUserAgent(): boolean {
+  return typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
 const tauriBackend: Backend = {
@@ -225,6 +252,34 @@ const tauriBackend: Backend = {
   listCryptomatorDir: (path) => invoke<VaultEntry[]>("vault_list_cryptomator_dir", { path }),
   exportCryptomatorFile: (srcVaultPath, dstPath) =>
     invoke<number>("vault_export_cryptomator_file", { srcVaultPath, dstPath }),
+  storageInfo: () => invoke<VaultStorageInfo>("vault_storage_info"),
+  exportAsZip: (vaultId, srcVaultDir, dstZipPath) =>
+    invoke<string>("vault_export_as_zip", {
+      vaultId,
+      srcVaultDir,
+      dstZipPath: dstZipPath ?? null,
+    }),
+  exportEncryptedZip: ({ vaultId, srcVaultDir, password, suite, kdfProfile, dstPath }) =>
+    invoke<string>("vault_export_encrypted_zip", {
+      vaultId,
+      srcVaultDir,
+      password,
+      suite,
+      kdfProfile,
+      dstPath: dstPath ?? null,
+    }),
+  importArchive: (vaultId, srcArchivePath, dstVaultDir) =>
+    invoke<number>("vault_import_archive", { vaultId, srcArchivePath, dstVaultDir }),
+  compressPathsToZip: (paths, dstZipPath) =>
+    invoke<string>("vault_compress_paths_to_zip", {
+      paths,
+      dstZipPath: dstZipPath ?? null,
+    }),
+  extractArchive: (srcArchivePath, dstDir) =>
+    invoke<string>("vault_extract_archive", {
+      srcArchivePath,
+      dstDir: dstDir ?? null,
+    }),
   defaultVaultPath: (name) => invoke<string>("vault_default_vault_path", { name: name ?? null }),
   defaultExportDir: () => invoke<string>("vault_default_export_dir"),
   pickFolder: async (title) => {
@@ -260,12 +315,34 @@ const tauriBackend: Backend = {
       return [];
     }
   },
+  pickArchiveFile: async () => {
+    try {
+      const res = await open({
+        directory: false,
+        multiple: false,
+        title: "Select .zip or .7z archive",
+        filters: [{ name: "Archives (.zip, .7z)", extensions: ["zip", "7z"] }],
+      });
+      return typeof res === "string" ? res : null;
+    } catch {
+      return null;
+    }
+  },
   pickExportDestination: async (defaultName) => {
+    // On iOS/Android, desktop save-file dialogs are unavailable; write directly into
+    // the app's Exports folder (exposed in iOS Files -> On My iPhone -> CipherOne).
+    if (isMobileUserAgent()) {
+      try {
+        const dir = await invoke<string>("vault_default_export_dir");
+        return `${dir}/${defaultName}`;
+      } catch {
+        return null;
+      }
+    }
     try {
       const res = await save({ defaultPath: defaultName, title: "Export decrypted copy" });
       if (typeof res === "string") return res;
     } catch {
-      // Mobile platforms do not support desktop save-file dialogs; fall back to app exports dir.
       try {
         const dir = await invoke<string>("vault_default_export_dir");
         return `${dir}/${defaultName}`;
@@ -435,11 +512,25 @@ function createBrowserMockBackend(): Backend {
     closeCryptomatorVault: async () => true,
     listCryptomatorDir: async () => [],
     exportCryptomatorFile: async () => 1024,
+    storageInfo: async () => ({
+      platform: "web",
+      storage_root: "/synthetic/CipherVault",
+      vaults_root: "/synthetic/CipherVault/vaults",
+      exports_root: "/synthetic/CipherVault/exports",
+      archives_root: "/synthetic/CipherVault/archives",
+      ios_files_visible: false,
+    }),
+    exportAsZip: async () => "/synthetic/CipherVault/archives/vault-export.zip",
+    exportEncryptedZip: async () => "/synthetic/CipherVault/archives/vault-export.zip.cvxenc",
+    importArchive: async () => 2048,
+    compressPathsToZip: async () => "/synthetic/CipherVault/archives/archive.zip",
+    extractArchive: async () => "/synthetic/CipherVault/exports/extracted",
     defaultVaultPath: async (name) => `/synthetic/app-vaults/${name || "vault"}`,
     defaultExportDir: async () => "/synthetic/app-exports",
     pickFolder: async () => "/synthetic/new-vault",
     pickFileToImport: async () => "/synthetic/sample.txt",
     pickFilesToImport: async () => ["/synthetic/sample.txt"],
+    pickArchiveFile: async () => "/synthetic/sample.zip",
     pickExportDestination: async (name) => `/synthetic/export/${name}`,
   };
 }
