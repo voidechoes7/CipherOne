@@ -174,12 +174,14 @@ export function loadBiometricGates(): BiometricGateMap {
         vault: Boolean(parsed.vault),
         pass: Boolean(parsed.pass),
         genx: genxNative || Boolean(parsed.genx),
+        sign: Boolean(parsed.sign),
+        kit: Boolean(parsed.kit),
       };
     }
   } catch {
     // ignore
   }
-  return { vault: false, pass: false, genx: genxNative };
+  return { vault: false, pass: false, genx: genxNative, sign: false, kit: false };
 }
 
 export function saveBiometricGates(gates: BiometricGateMap): void {

@@ -22,12 +22,15 @@ import {
 import { CipherVaultApp } from "./modules/vault/CipherVaultApp";
 import { CipherPassApp } from "./modules/pass/CipherPassApp";
 import { CipherGenApp } from "./modules/genx/CipherGenApp";
+import { CipherSignApp } from "./modules/sign/CipherSignApp";
+import { CipherKitApp } from "./modules/kit/CipherKitApp";
 
 type ActiveScreen = "hub" | CipherOneModule;
 
 interface CipherOneSecurityStatus {
   vault_unlocked_count: number;
   pass_unlocked: boolean;
+  sign_unlocked_count: number;
 }
 
 function isTauriRuntime(): boolean {
@@ -38,16 +41,23 @@ const MODULE_DISPLAY_NAME: Record<CipherOneModule, string> = {
   vault: "CipherVault",
   pass: "CipherPass",
   genx: "CipherGenX",
+  sign: "CipherSign",
+  kit: "CipherKit",
 };
+
+const EMPTY_MODULE_MAP = (): Record<CipherOneModule, boolean> => ({
+  vault: false,
+  pass: false,
+  genx: false,
+  sign: false,
+  kit: false,
+});
 
 export const App: React.FC = () => {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>("hub");
   const [pendingModule, setPendingModule] = useState<CipherOneModule | null>(null);
-  const [mountedModules, setMountedModules] = useState<Record<CipherOneModule, boolean>>({
-    vault: false,
-    pass: false,
-    genx: false,
-  });
+  const [mountedModules, setMountedModules] =
+    useState<Record<CipherOneModule, boolean>>(EMPTY_MODULE_MAP);
 
   // Hub personalization & independent per-app biometric locks (managed securely inside each module's Settings)
   const [hubLogo, setHubLogo] = useState<HubLogoId>(() => loadHubLogo());
@@ -60,19 +70,14 @@ export const App: React.FC = () => {
     available: false,
     label: "Face ID",
   });
-  const [gateUnlocked, setGateUnlocked] = useState<Record<CipherOneModule, boolean>>({
-    vault: false,
-    pass: false,
-    genx: false,
-  });
-  const [introSeen, setIntroSeen] = useState<Record<CipherOneModule, boolean>>({
-    vault: false,
-    pass: false,
-    genx: false,
-  });
+  const [gateUnlocked, setGateUnlocked] =
+    useState<Record<CipherOneModule, boolean>>(EMPTY_MODULE_MAP);
+  const [introSeen, setIntroSeen] =
+    useState<Record<CipherOneModule, boolean>>(EMPTY_MODULE_MAP);
 
   const [vaultUnlockedCount, setVaultUnlockedCount] = useState(0);
   const [passUnlocked, setPassUnlocked] = useState(false);
+  const [signUnlockedCount, setSignUnlockedCount] = useState(0);
   const [lockSignal, setLockSignal] = useState(0);
   const [lockingAll, setLockingAll] = useState(false);
 
@@ -84,7 +89,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onVisChange = () => {
       if (document.hidden) {
-        setGateUnlocked({ vault: false, pass: false, genx: false });
+        setGateUnlocked(EMPTY_MODULE_MAP());
         setActiveScreen((current) => {
           if (current !== "hub" && current !== "genx" && biometricGates[current]) {
             setPendingModule(current);
@@ -113,7 +118,7 @@ export const App: React.FC = () => {
    * from inside each module's Settings (never from an unauthenticated Hub icon).
    */
   const handleAuthenticatedGateToggle = useCallback(
-    async (mod: "vault" | "pass", nextEnabled: boolean): Promise<boolean> => {
+    async (mod: "vault" | "pass" | "sign" | "kit", nextEnabled: boolean): Promise<boolean> => {
       const actionLabel = nextEnabled ? "activar" : "desactivar";
       const ok = await authenticateHubBiometric(
         `Confirma tu identidad para ${actionLabel} el bloqueo biométrico de ${MODULE_DISPLAY_NAME[mod]}`
@@ -125,8 +130,6 @@ export const App: React.FC = () => {
         saveBiometricGates(next);
         return next;
       });
-      // Since the user just authenticated inside the module, keep current session unlocked
-      // until backgrounded or locked via Lock All.
       setGateUnlocked((prev) => ({ ...prev, [mod]: true }));
       return true;
     },
@@ -156,7 +159,6 @@ export const App: React.FC = () => {
 
   const requestOpenModule = useCallback(
     (mod: CipherOneModule) => {
-      // CipherGenX owns its native Face ID splash lock screen; avoid duplicate double prompts.
       const needsHubBio = mod !== "genx" && biometricGates[mod] && !gateUnlocked[mod];
       const needsIntro = mod !== "genx" && showIntro && !introSeen[mod];
       if (needsHubBio || needsIntro) {
@@ -174,6 +176,7 @@ export const App: React.FC = () => {
       const status = await invoke<CipherOneSecurityStatus>("cipherone_security_status");
       setVaultUnlockedCount(status.vault_unlocked_count);
       setPassUnlocked(status.pass_unlocked);
+      setSignUnlockedCount(status.sign_unlocked_count);
     } catch {
       // Ignore outside Tauri runtime
     }
@@ -191,8 +194,9 @@ export const App: React.FC = () => {
       }
       setVaultUnlockedCount(0);
       setPassUnlocked(false);
-      setGateUnlocked({ vault: false, pass: false, genx: false });
-      setIntroSeen({ vault: false, pass: false, genx: false });
+      setSignUnlockedCount(0);
+      setGateUnlocked(EMPTY_MODULE_MAP());
+      setIntroSeen(EMPTY_MODULE_MAP());
       setPendingModule(null);
       setActiveScreen("hub");
       setLockSignal((n) => n + 1);
@@ -201,7 +205,6 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Ensure document root font-size returns to default whenever leaving CipherPass
   useEffect(() => {
     if (activeScreen !== "pass" || pendingModule !== null) {
       document.documentElement.style.fontSize = "";
@@ -217,6 +220,7 @@ export const App: React.FC = () => {
           activeModule={activeScreen}
           vaultUnlockedCount={vaultUnlockedCount}
           passUnlocked={passUnlocked}
+          signUnlockedCount={signUnlockedCount}
           hubLogo={hubLogo}
           hubTheme={hubTheme}
           biometricGates={biometricGates}
@@ -251,6 +255,7 @@ export const App: React.FC = () => {
           <MasterHub
             vaultUnlockedCount={vaultUnlockedCount}
             passUnlocked={passUnlocked}
+            signUnlockedCount={signUnlockedCount}
             lockingAll={lockingAll}
             hubLogo={hubLogo}
             hubTheme={hubTheme}
@@ -297,6 +302,31 @@ export const App: React.FC = () => {
               isActive={showingModule && activeScreen === "genx"}
               lockSignal={lockSignal}
               onBiometricLockChange={handleGenxBiometricSync}
+            />
+          </div>
+        )}
+
+        {mountedModules.sign && (
+          <div className={showingModule && activeScreen === "sign" ? "h-full w-full" : "hidden"}>
+            <CipherSignApp
+              isActive={showingModule && activeScreen === "sign"}
+              lockSignal={lockSignal}
+              onUnlockedCountChange={setSignUnlockedCount}
+              biometricGateEnabled={biometricGates.sign}
+              biometricLabel={biometricCap.label}
+              onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("sign", next)}
+            />
+          </div>
+        )}
+
+        {mountedModules.kit && (
+          <div className={showingModule && activeScreen === "kit" ? "h-full w-full" : "hidden"}>
+            <CipherKitApp
+              isActive={showingModule && activeScreen === "kit"}
+              lockSignal={lockSignal}
+              biometricGateEnabled={biometricGates.kit}
+              biometricLabel={biometricCap.label}
+              onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("kit", next)}
             />
           </div>
         )}

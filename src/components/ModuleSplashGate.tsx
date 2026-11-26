@@ -4,10 +4,14 @@ import {
   ArrowRight,
   Cpu,
   FileArchive,
+  FileSignature,
   Fingerprint,
   HardDrive,
+  Hash,
   KeyRound,
   Lock,
+  Printer,
+  QrCode,
   ScanFace,
   ShieldCheck,
   Sparkles,
@@ -100,6 +104,44 @@ const MODULE_SPECS: Record<CipherOneModule, ModuleSpec> = {
       { icon: WifiOff, label: "Historial Efímero en RAM" },
     ],
   },
+  sign: {
+    name: "CipherSign",
+    tagline: "Ed25519 · Digital Signatures",
+    badge: "AUTENTICIDAD E INTEGRIDAD",
+    description:
+      "Identidades Ed25519 cifradas con Argon2id + ChaCha20-Poly1305 para firmar y verificar mensajes, archivos (.csig) y checksums SHA-256/SHA-512/BLAKE3.",
+    logo: "/sign-logo.png",
+    glowStyle:
+      "radial-gradient(circle at 50% 30%, rgba(245, 158, 11, 0.28), transparent 62%)",
+    pillClass: "border-amber-400/35 bg-amber-500/15 text-amber-400",
+    buttonGradient:
+      "from-amber-500 via-orange-500 to-cyan-500 shadow-[0_10px_32px_rgba(245,158,11,0.35)]",
+    highlights: [
+      { icon: FileSignature, label: "Firmas Ed25519 Estrictas" },
+      { icon: Hash, label: "SHA-256 · SHA-512 · BLAKE3" },
+      { icon: QrCode, label: "QR de Llave Pública" },
+      { icon: Lock, label: "Semilla Zeroize en RAM" },
+    ],
+  },
+  kit: {
+    name: "CipherKit",
+    tagline: "Cold-Storage · PDF 1.4 Offline",
+    badge: "RESPALDO FÍSICO EN PAPEL",
+    description:
+      "Constructor offline en Rust de hojas PDF de recuperación de emergencia (Carta/A4) con códigos QR vectoriales y cuadrícula manuscrita BIP-39 de 24 palabras.",
+    logo: "/kit-logo.png",
+    glowStyle:
+      "radial-gradient(circle at 50% 30%, rgba(20, 184, 166, 0.28), transparent 62%)",
+    pillClass: "border-teal-400/35 bg-teal-500/15 text-teal-400",
+    buttonGradient:
+      "from-teal-500 via-emerald-500 to-cyan-600 shadow-[0_10px_32px_rgba(20,184,166,0.35)]",
+    highlights: [
+      { icon: Printer, label: "PDF 1.4 Vectorial Puro" },
+      { icon: QrCode, label: "QR Integrado sin Nube" },
+      { icon: ShieldCheck, label: "Cuadrícula BIP-39 (Pluma)" },
+      { icon: WifiOff, label: "100% En RAM · Cero Logs" },
+    ],
+  },
 };
 
 export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
@@ -136,7 +178,6 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
     }
   };
 
-  // Auto-prompt Face ID / Biometrics once when entering a locked module
   useEffect(() => {
     if (biometricLocked) {
       void handlePrimaryAction();
@@ -149,7 +190,6 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
       className="mod-hub relative flex h-full w-full flex-col overflow-y-auto"
       data-hub-theme={hubTheme}
     >
-      {/* Ambient module aura */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0"
@@ -157,7 +197,6 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
       />
 
       <div className="cipherone-safe-top cipherone-safe-bottom relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-between px-5 py-4">
-        {/* Top bar */}
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -185,16 +224,13 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
           </span>
         </div>
 
-        {/* Centered presentation card */}
         <div className="my-auto py-6">
           <div className="hub-glass-card relative overflow-hidden rounded-[2rem] p-6 text-center sm:p-7">
-            {/* Specular highlight */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent"
             />
 
-            {/* Module Logo */}
             <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-[1.6rem] p-1 shadow-2xl ring-1 ring-white/20">
               <img
                 src={spec.logo}
@@ -217,7 +253,6 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
               {spec.description}
             </p>
 
-            {/* Capability grid */}
             <div className="mt-5 grid grid-cols-2 gap-2 text-left">
               {spec.highlights.map((h) => {
                 const Icon = h.icon;
@@ -233,7 +268,6 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
               })}
             </div>
 
-            {/* Primary CTA — NO unauthenticated bypass toggle */}
             <div className="mt-6 space-y-3">
               <button
                 type="button"
@@ -271,9 +305,8 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
           </div>
         </div>
 
-        {/* Footer */}
         <div className="hub-muted text-center text-[11px]">
-          CipherOne v1.2.0 · Offline-First · Zero-Knowledge
+          CipherOne v1.3.0 · Offline-First · Zero-Knowledge
         </div>
       </div>
     </div>

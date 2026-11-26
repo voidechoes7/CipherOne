@@ -3,12 +3,14 @@ import {
   Check,
   ChevronRight,
   Cpu,
+  FileSignature,
   Fingerprint,
   HardDrive,
   KeyRound,
   Lock,
   Moon,
   Palette,
+  Printer,
   ScanFace,
   Shield,
   ShieldCheck,
@@ -29,11 +31,12 @@ import {
   type HubThemeId,
 } from "../lib/hubPrefs";
 
-export type CipherOneModule = "vault" | "pass" | "genx";
+export type CipherOneModule = "vault" | "pass" | "genx" | "sign" | "kit";
 
 interface MasterHubProps {
   vaultUnlockedCount: number;
   passUnlocked: boolean;
+  signUnlockedCount: number;
   lockingAll: boolean;
   hubLogo: HubLogoId;
   hubTheme: HubThemeId;
@@ -50,6 +53,7 @@ interface MasterHubProps {
 export const MasterHub: React.FC<MasterHubProps> = ({
   vaultUnlockedCount,
   passUnlocked,
+  signUnlockedCount,
   lockingAll,
   hubLogo,
   hubTheme,
@@ -63,7 +67,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
   onLockAll,
 }) => {
   const [prefsOpen, setPrefsOpen] = useState(false);
-  const anyUnlocked = vaultUnlockedCount > 0 || passUnlocked;
+  const anyUnlocked = vaultUnlockedCount > 0 || passUnlocked || signUnlockedCount > 0;
   const activeLogo = getHubLogoOption(hubLogo);
   const activeTheme = getHubThemeOption(hubTheme);
   const isLight = activeTheme.mode === "light";
@@ -141,6 +145,41 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       icon: Sparkles,
       chips: ["CSPRNG Rust", "Diceware", "BIP-39", "Liquid Glass", "QR Offline"],
     },
+    {
+      id: "sign",
+      name: "CipherSign",
+      edition: "Ed25519 · Digital Signatures",
+      subtitle:
+        "Firma y verifica mensajes y archivos (.csig) con Ed25519 + Argon2id, calcula hashes streaming SHA-256/SHA-512/BLAKE3 y valida SHA256SUMS.",
+      logo: "/sign-logo.png",
+      accentText: isLight ? "text-amber-600" : "text-amber-300",
+      accentGlow: isLight
+        ? "from-amber-400/18 via-orange-300/8 to-transparent"
+        : "from-amber-500/20 via-cyan-500/8 to-transparent",
+      statusLabel:
+        signUnlockedCount > 0
+          ? `${signUnlockedCount} llave${signUnlockedCount > 1 ? "s" : ""} activa${signUnlockedCount > 1 ? "s" : ""}`
+          : "Bloqueado",
+      statusActive: signUnlockedCount > 0,
+      icon: FileSignature,
+      chips: ["Ed25519", "Mensajes", "Archivos .csig", "BLAKE3", "SHA256SUMS"],
+    },
+    {
+      id: "kit",
+      name: "CipherKit",
+      edition: "Cold-Storage · PDF 1.4 Offline",
+      subtitle:
+        "Genera hojas imprimibles de recuperación en papel (Carta/A4) con QR vectorial, cuadrícula manuscrita BIP-39 de 24 palabras y checklist físico.",
+      logo: "/kit-logo.png",
+      accentText: isLight ? "text-teal-600" : "text-teal-300",
+      accentGlow: isLight
+        ? "from-teal-400/18 via-sky-300/8 to-transparent"
+        : "from-teal-500/20 via-emerald-500/8 to-transparent",
+      statusLabel: "Solo RAM · PDF Vectorial",
+      statusActive: false,
+      icon: Printer,
+      chips: ["PDF Offline", "QR Vectorial", "BIP-39 Grid", "Carta / A4", "iOS Files"],
+    },
   ];
 
   return (
@@ -151,7 +190,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       {/* Liquid Glass ambient mesh backdrop */}
       <div aria-hidden="true" className="hub-mesh-bg pointer-events-none fixed inset-0" />
 
-      <div className="cipherone-safe-top cipherone-safe-bottom relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 sm:px-6">
+      <div className="cipherone-safe-top cipherone-safe-bottom relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 sm:px-6">
         {/* Top Liquid Glass Header */}
         <header className="flex items-center justify-between gap-3 py-4 sm:py-6">
           <div className="flex items-center gap-3.5">
@@ -173,7 +212,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   Cipher<span className="hub-accent-text">One</span>
                 </h1>
                 <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
-                  v1.2.0
+                  v1.3.0
                 </span>
               </div>
               <p className="hub-muted text-xs">
@@ -231,7 +270,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
           </span>
           <span className="hub-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium">
             <Cpu className="h-3 w-3 hub-accent-text" />
-            3 Motores Rust Nativos
+            5 Motores Rust Nativos
           </span>
           <span className="hub-glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium">
             <ShieldCheck className="h-3 w-3 text-violet-400" />
@@ -239,8 +278,8 @@ export const MasterHub: React.FC<MasterHubProps> = ({
           </span>
         </div>
 
-        {/* 3 Main Module Liquid Glass Cards */}
-        <main className="grid flex-1 grid-cols-1 gap-4 pb-6 md:grid-cols-3 md:items-stretch">
+        {/* 5 Main Module Liquid Glass Cards */}
+        <main className="grid flex-1 grid-cols-1 gap-4 pb-6 md:grid-cols-2 lg:grid-cols-3">
           {cards.map((card) => {
             const Icon = card.icon;
             const gateOn = biometricGates[card.id];
@@ -510,8 +549,8 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   </div>
                   <p className="hub-muted mt-0.5 text-[10px]">
                     Por seguridad, el bloqueo biométrico no puede desactivarse desde el Hub.
-                    Actívalo o revócalo dentro de <strong>Ajustes</strong> en CipherVault,
-                    CipherPass o CipherGenX previa verificación con {biometricCap.label}.
+                    Actívalo o revócalo dentro de <strong>Ajustes</strong> en cada módulo previa
+                    verificación con {biometricCap.label}.
                   </p>
                 </div>
               </div>

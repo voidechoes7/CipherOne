@@ -1,0 +1,15 @@
+[package]
+name = "cipherkit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "100% offline pure-Rust Cold-Storage Emergency Recovery Kit PDF 1.4 generator with vector QR codes for CipherOne"
+
+[dependencies]
+chrono.workspace = true
+hex.workspace = true
+qrcode = { version = "0.14", default-features = false }
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true

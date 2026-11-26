@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
 pub mod genx;
+pub mod kit;
 pub mod pass;
+pub mod sign;
 pub mod vault;
 
 use std::sync::Arc;
@@ -12,22 +14,26 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_ios_folder::IosFolderExt;
 
 use pass::PassSharedState;
+use sign::SignSharedState;
 use vault::state::VaultAppState;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CipherOneSecurityStatus {
     pub vault_unlocked_count: usize,
     pub pass_unlocked: bool,
+    pub sign_unlocked_count: usize,
 }
 
 #[tauri::command]
 fn cipherone_security_status(
     vault_state: State<'_, VaultAppState>,
     pass_state: State<'_, Arc<PassSharedState>>,
+    sign_state: State<'_, SignSharedState>,
 ) -> CipherOneSecurityStatus {
     CipherOneSecurityStatus {
         vault_unlocked_count: vault_state.unlocked_count(),
         pass_unlocked: pass_state.is_unlocked(),
+        sign_unlocked_count: sign_state.unlocked_count(),
     }
 }
 
@@ -36,16 +42,19 @@ fn cipherone_lock_all(
     app: AppHandle,
     vault_state: State<'_, VaultAppState>,
     pass_state: State<'_, Arc<PassSharedState>>,
+    sign_state: State<'_, SignSharedState>,
 ) -> CipherOneSecurityStatus {
     let locked_vaults = vault_state.lock_all();
     if !locked_vaults.is_empty() {
         let _ = app.emit("vault:auto-locked", locked_vaults);
     }
     let _ = pass_state.lock_and_zeroize(&app);
+    let _ = sign_state.lock_all();
     let _ = app.clipboard().clear();
     CipherOneSecurityStatus {
         vault_unlocked_count: 0,
         pass_unlocked: false,
+        sign_unlocked_count: 0,
     }
 }
 
@@ -62,6 +71,7 @@ async fn cipherone_pick_ios_folder(app: AppHandle) -> Result<Option<String>, Str
 pub fn run() {
     let vault_state = VaultAppState::new();
     let pass_state = Arc::new(PassSharedState::new());
+    let sign_state = SignSharedState::new();
     let pass_setup_state = Arc::clone(&pass_state);
 
     let builder = tauri::Builder::default()
@@ -76,11 +86,12 @@ pub fn run() {
     builder
         .manage(vault_state)
         .manage(pass_state)
+        .manage(sign_state)
         .setup(move |app| {
             let handle = app.handle().clone();
 
             // Initialize isolated per-module storage directories:
-            // - Private config: app_local_data_dir/{ciphervault,cipherpass,ciphergenx}/
+            // - Private config: app_local_data_dir/{ciphervault,cipherpass,ciphergenx,ciphersign,cipherkit}/
             // - On iOS, CipherVault vaults/exports/archives live inside Documents/CipherVault
             //   so they appear directly in the iOS Files app (On My iPhone -> CipherOne).
             if let Ok(base) = app
@@ -107,6 +118,12 @@ pub fn run() {
 
                 let genx_dir = base.join("ciphergenx");
                 let _ = std::fs::create_dir_all(&genx_dir);
+
+                let sign_dir = base.join("ciphersign");
+                let _ = std::fs::create_dir_all(&sign_dir);
+
+                let kit_dir = base.join("cipherkit");
+                let _ = std::fs::create_dir_all(&kit_dir);
             }
 
             let vault_bg = app.state::<VaultAppState>().inner().clone();
@@ -227,6 +244,24 @@ pub fn run() {
             genx::genx_derive_vault_password,
             genx::genx_compute_master_fingerprint,
             genx::genx_analyze_secret,
+            // CipherSign (Ed25519 Digital Signatures + SHA-256/SHA-512/BLAKE3 Verification)
+            sign::sign_default_output_dir,
+            sign::sign_list_identities,
+            sign::sign_create_identity,
+            sign::sign_unlock_identity,
+            sign::sign_lock_identity,
+            sign::sign_lock_all,
+            sign::sign_delete_identity,
+            sign::sign_message,
+            sign::sign_verify_message,
+            sign::sign_hash_file,
+            sign::sign_file,
+            sign::sign_verify_file,
+            sign::sign_verify_checksums,
+            // CipherKit (100% Offline Cold-Storage Emergency Recovery Kit PDF Generator)
+            kit::kit_default_output_dir,
+            kit::kit_generate_pdf_preview,
+            kit::kit_save_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running CipherOne application");
