@@ -5,6 +5,7 @@ import {
   ShieldOff,
   Fingerprint,
   Lock,
+  Settings,
   Sun,
   History,
   ShieldAlert,
@@ -28,6 +29,7 @@ interface HeaderProps {
   historyCount: number;
   historyOpen: boolean;
   onToggleHistory: () => void;
+  onOpenSettings: () => void;
 }
 
 export function Header({
@@ -45,6 +47,7 @@ export function Header({
   historyCount,
   historyOpen,
   onToggleHistory,
+  onOpenSettings,
 }: HeaderProps) {
   return (
     <header className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -184,6 +187,17 @@ export function Header({
         >
           <ShieldOff className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Limpiar RAM</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title="Ajustes de CipherGenX (Face ID, Auto-Lock, Temas Liquid Glass)"
+          className="cyber-elevated inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition hover:border-cyan-400/50"
+          style={{ color: "var(--accent)" }}
+        >
+          <Settings className="h-3.5 w-3.5" />
+          <span>Ajustes</span>
         </button>
 
         <div

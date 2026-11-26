@@ -12,6 +12,8 @@ import {
   FolderOpen,
   Lock,
   PlusCircle,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Unlock,
@@ -54,6 +56,9 @@ import { ThemePicker, UiStylePicker } from "./ThemePicker";
 interface Props {
   theme: ThemeId;
   uiStyle: UiStyleId;
+  biometricGateEnabled?: boolean;
+  biometricLabel?: string;
+  onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
   onThemeChange: (t: ThemeId) => void;
   onUiStyleChange: (s: UiStyleId) => void;
   onUnlocked: (status: VaultStatus) => void;
@@ -64,6 +69,9 @@ type InitialMode = "open" | "create" | "import";
 export const UnlockScreen: React.FC<Props> = ({
   theme,
   uiStyle,
+  biometricGateEnabled = false,
+  biometricLabel = "Face ID",
+  onToggleBiometricGate,
   onThemeChange,
   onUiStyleChange,
   onUnlocked,
@@ -104,6 +112,8 @@ export const UnlockScreen: React.FC<Props> = ({
   >(null);
   const [hideRecents, setHideRecents] = useState<boolean>(() => loadHideRecentVaults());
   const [showAppVaultsModal, setShowAppVaultsModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [bioGateBusy, setBioGateBusy] = useState(false);
 
   const appPrivateVaults = localVaults.filter(
     (v) => defaultDir && v.path.startsWith(defaultDir)
@@ -439,6 +449,15 @@ export const UnlockScreen: React.FC<Props> = ({
             </span>
             <UiStylePicker uiStyle={uiStyle} onChange={onUiStyleChange} compact />
             <ThemePicker theme={theme} onChange={onThemeChange} compact />
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-400/50 hover:text-white transition"
+              title="Ajustes del módulo CipherPass (Face ID, temas, privacidad)"
+            >
+              <Settings className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Settings</span>
+            </button>
           </div>
         </div>
 
@@ -1190,6 +1209,129 @@ export const UnlockScreen: React.FC<Props> = ({
                 })
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Organized CipherPass Module Settings Modal (accessible before opening a KDBX vault) */}
+      {showSettingsModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setShowSettingsModal(false)}
+        >
+          <div
+            className="cyber-panel w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-2xl p-5 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Settings className="w-4 h-4 text-cyan-400" />
+                <div>
+                  <h2 className="text-sm font-bold text-white">CipherPass Settings</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Layered biometric protection, Liquid Glass &amp; privacy
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                aria-label="Close Settings"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 1. Layered Module Entry Lock (Face ID / Touch ID) */}
+            {onToggleBiometricGate && (
+              <section className="rounded-xl border border-cyan-500/30 bg-slate-900/60 p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                      Module Entry Lock ({biometricLabel})
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                      Requires {biometricLabel} before entering CipherPass from the Master Hub or
+                      after returning from background (layered on top of your KDBX password).
+                    </p>
+                  </div>
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full border shrink-0 ${
+                      biometricGateEnabled
+                        ? "bg-cyan-500/15 text-cyan-300 border-cyan-400/40"
+                        : "bg-slate-800 text-slate-400 border-slate-700"
+                    }`}
+                  >
+                    {biometricGateEnabled ? "ENABLED" : "OFF"}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={bioGateBusy}
+                  onClick={async () => {
+                    setError(null);
+                    setInfo(null);
+                    setBioGateBusy(true);
+                    try {
+                      const ok = await onToggleBiometricGate(!biometricGateEnabled);
+                      if (ok) {
+                        setInfo(
+                          !biometricGateEnabled
+                            ? `${biometricLabel} module entry lock enabled for CipherPass.`
+                            : `${biometricLabel} module entry lock disabled for CipherPass.`
+                        );
+                      }
+                    } catch (err) {
+                      setError(String(err));
+                    } finally {
+                      setBioGateBusy(false);
+                    }
+                  }}
+                  className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition disabled:opacity-50 ${
+                    biometricGateEnabled
+                      ? "bg-rose-500/15 hover:bg-rose-500/25 border-rose-500/40 text-rose-200"
+                      : "bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400/45 text-cyan-200"
+                  }`}
+                >
+                  <Fingerprint className="w-4 h-4" />
+                  {bioGateBusy
+                    ? "Verifying..."
+                    : biometricGateEnabled
+                      ? `Disable ${biometricLabel} Entry Lock`
+                      : `Enable ${biometricLabel} Entry Lock`}
+                </button>
+              </section>
+            )}
+
+            {/* 2. Appearance (UI Style & Theme) */}
+            <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
+              <h3 className="text-xs font-bold text-white">Appearance &amp; Liquid Glass</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <UiStylePicker uiStyle={uiStyle} onChange={onUiStyleChange} />
+                <ThemePicker theme={theme} onChange={onThemeChange} />
+              </div>
+            </section>
+
+            {/* 3. Unlock Screen Privacy */}
+            <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-2.5">
+              <h3 className="text-xs font-bold text-white">Unlock Screen Privacy</h3>
+              <label className="flex items-center justify-between gap-3 cursor-pointer text-xs text-slate-300">
+                <span>Hide recent vault paths on Unlock screen</span>
+                <input
+                  type="checkbox"
+                  checked={hideRecents}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setHideRecents(next);
+                    saveHideRecentVaults(next);
+                    if (next) setVaultPath("");
+                  }}
+                />
+              </label>
+            </section>
           </div>
         </div>
       )}

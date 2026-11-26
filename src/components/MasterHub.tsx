@@ -212,7 +212,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   Cipher<span className="hub-accent-text">One</span>
                 </h1>
                 <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
-                  v1.3.0
+                  v1.3.1
                 </span>
               </div>
               <p className="hub-muted text-xs">

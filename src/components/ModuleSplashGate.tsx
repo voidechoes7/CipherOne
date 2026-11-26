@@ -306,7 +306,7 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
         </div>
 
         <div className="hub-muted text-center text-[11px]">
-          CipherOne v1.3.0 · Offline-First · Zero-Knowledge
+          CipherOne v1.3.1 · Offline-First · Zero-Knowledge
         </div>
       </div>
     </div>

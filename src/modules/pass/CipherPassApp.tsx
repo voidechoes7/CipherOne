@@ -647,6 +647,9 @@ export const CipherPassApp: React.FC<CipherPassModuleProps> = ({
         <UnlockScreen
           theme={theme}
           uiStyle={uiStyle}
+          biometricGateEnabled={biometricGateEnabled}
+          biometricLabel={biometricLabel}
+          onToggleBiometricGate={onToggleBiometricGate}
           onThemeChange={setTheme}
           onUiStyleChange={setUiStyle}
           onUnlocked={(s) => {

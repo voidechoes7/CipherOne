@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Fingerprint, Lock, Palette, Settings, ShieldCheck, Sun, X } from "lucide-react";
 import { Header } from "./components/Header";
 import { ModeTabs } from "./components/ModeTabs";
 import { QuickPresets, type SecurityPresetId } from "./components/QuickPresets";
@@ -26,12 +27,13 @@ import {
   setBiometricLockEnabled,
 } from "./lib/biometric";
 import {
+  AUTO_LOCK_OPTIONS,
   autoLockDelayMs,
   getAutoLockMode,
   setAutoLockMode,
 } from "./lib/autolock";
 import { appendRamHistory } from "./lib/ramHistory";
-import { isLightTheme } from "./lib/themes";
+import { isLightTheme, THEMES } from "./lib/themes";
 import {
   analyzeCustomSecret,
   generateBip39,
@@ -215,6 +217,7 @@ export function CipherGenApp({
   const [ramHistory, setRamHistory] = useState<RamHistoryEntry[]>([]);
   const [historyRecording, setHistoryRecording] = useState<boolean>(true);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const historyRecordingRef = useRef<boolean>(true);
 
   // Offline QR modal state
@@ -724,6 +727,7 @@ export function CipherGenApp({
           historyCount={ramHistory.length}
           historyOpen={historyOpen}
           onToggleHistory={() => setHistoryOpen((v) => !v)}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         {historyOpen && (
@@ -864,6 +868,145 @@ export function CipherGenApp({
         onClose={() => setQrTarget(null)}
         onCopy={(val) => void handleCopyPlain(val)}
       />
+
+      {settingsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div
+            className="cyber-panel max-h-[86dvh] w-full max-w-md space-y-5 overflow-y-auto rounded-3xl p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Settings className="h-4 w-4" style={{ color: "var(--accent)" }} />
+                <div>
+                  <h2 className="text-sm font-bold">Ajustes de CipherGenX</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Protección biométrica, Auto-Lock RAM y Liquid Glass
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="cyber-elevated rounded-lg p-1.5"
+                aria-label="Cerrar Ajustes"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* 1. Module Entry Biometric Lock (Face ID / Touch ID) */}
+            <section className="cyber-elevated space-y-3 rounded-2xl p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent)" }} />
+                    Bloqueo de Acceso ({biometricAvailable ? biometricLabel : "Face ID / Biometría"})
+                  </h3>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                    Solicita {biometricAvailable ? biometricLabel : "biometría nativa"} al entrar a
+                    CipherGenX o al volver de segundo plano. Activar o desactivar requiere
+                    verificación biométrica.
+                  </p>
+                </div>
+                <span className="rounded-full border border-slate-700 px-2 py-0.5 font-mono text-[10px] font-bold">
+                  {biometricLockEnabled ? "ON" : "OFF"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleBiometricLock(!biometricLockEnabled)}
+                className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  biometricLockEnabled
+                    ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
+                    : "border-cyan-400/45 bg-cyan-500/20 text-cyan-300"
+                }`}
+              >
+                {biometricLockEnabled ? (
+                  <>
+                    <Fingerprint className="h-4 w-4" />
+                    <span>Desactivar bloqueo con {biometricLabel}</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-4 w-4" />
+                    <span>Activar bloqueo con {biometricLabel}</span>
+                  </>
+                )}
+              </button>
+            </section>
+
+            {/* 2. Auto-Lock & RAM Zeroize */}
+            <section className="cyber-elevated space-y-2.5 rounded-2xl p-4">
+              <h3 className="text-xs font-bold">Auto-Bloqueo y Limpieza RAM al Minimizar</h3>
+              <select
+                value={autoLockMode}
+                onChange={(e) => handleAutoLockModeChange(e.target.value as AutoLockMode)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2 text-xs outline-none"
+              >
+                {AUTO_LOCK_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </section>
+
+            {/* 3. Clipboard Auto-Clear TTL */}
+            <section className="cyber-elevated space-y-2.5 rounded-2xl p-4">
+              <h3 className="text-xs font-bold">Limpieza Automática del Portapapeles</h3>
+              <div className="grid grid-cols-3 gap-2">
+                {([15, 30, 60] as const).map((ttl) => (
+                  <button
+                    key={ttl}
+                    type="button"
+                    onClick={() => setClipboardTtl(ttl)}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      clipboardTtl === ttl
+                        ? "border-cyan-400 bg-cyan-500/20 text-cyan-300"
+                        : "border-slate-700/70 opacity-75 hover:opacity-100"
+                    }`}
+                  >
+                    {ttl}s
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* 4. Themes (Liquid Glass & Classic) */}
+            <section className="cyber-elevated space-y-2.5 rounded-2xl p-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold">
+                <Palette className="h-3.5 w-3.5" style={{ color: "var(--accent)" }} />
+                Temas (iOS Liquid Glass &amp; Cyber)
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTheme(t.id)}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                      theme === t.id
+                        ? "border-cyan-400 bg-cyan-500/15"
+                        : "border-slate-700/70 opacity-80 hover:opacity-100"
+                    }`}
+                  >
+                    <span className="truncate">{t.name}</span>
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${t.swatch}`}
+                    >
+                      {t.isLight && <Sun className="h-2.5 w-2.5 text-slate-900" />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
