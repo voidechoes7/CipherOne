@@ -1508,32 +1508,12 @@ pub fn pass_move_vault_to_path(
         write_bytes_to_location(&app, &new_loc, bytes.as_slice())?;
 
         // Always wipe the old biometric keyslot so moving the vault does not leave orphaned
-        // encrypted credentials behind on disk.
-        let had_old_slot = if old_canonical != new_canonical {
-            wipe_biometric_slot(&app, &old_canonical)
-        } else {
-            false
-        };
-
-        // On iOS, re-bind the biometric slot under the new path; on Android, hardware
-        // BiometricPrompt CryptoObject requires interactive user confirmation to re-enroll.
-        #[cfg(target_os = "ios")]
-        if had_old_slot {
-            let bio_creds = BiometricVaultCredentials {
-                master_password: sess.credentials.password.clone(),
-                keyfile_path: sess.keyfile_path.clone(),
-            };
-            if let Ok(device_secret) = load_or_create_device_secret(&app) {
-                let new_id = vault_slot_id(&new_canonical);
-                if let Ok(sealed) = seal_biometric_slot(&bio_creds, &device_secret, &new_id) {
-                    if let Ok(new_slot) = biometric_slot_path(&app, &new_canonical) {
-                        let _ = atomic_write_file(&new_slot, &sealed);
-                    }
-                }
-            }
+        // encrypted credentials behind on disk or in iOS Keychain / Android KeyStore.
+        // Hardware-backed biometric slots (iOS Keychain biometryCurrentSet & Android CryptoObject)
+        // require explicit user confirmation to re-enroll at the new vault path.
+        if old_canonical != new_canonical {
+            let _ = wipe_biometric_slot(&app, &old_canonical);
         }
-        #[cfg(not(target_os = "ios"))]
-        let _ = had_old_slot;
 
         sess.location = new_loc;
         sess.dirty = false;
