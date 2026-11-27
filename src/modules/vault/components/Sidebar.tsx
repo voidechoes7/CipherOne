@@ -1,5 +1,15 @@
 import * as React from "react";
-import { FileArchive, KeyRound, Lock, Moon, Plus, Settings, Sun, Unlock } from "lucide-react";
+import {
+  FileArchive,
+  FolderSync,
+  KeyRound,
+  Lock,
+  Moon,
+  Plus,
+  Settings,
+  Sun,
+  Unlock,
+} from "lucide-react";
 import type { VaultInfo } from "@/lib/api";
 import { resolveMode, type ThemeId } from "@/lib/themes";
 import { cn } from "@/lib/utils";
@@ -9,6 +19,7 @@ import { Separator } from "./ui/separator";
 export type ActiveView =
   | { kind: "dashboard" }
   | { kind: "explorer"; vaultId: string }
+  | { kind: "backups" }
   | { kind: "tools" }
   | { kind: "generator" }
   | { kind: "settings" };
@@ -133,6 +144,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             Lock All Vaults
           </Button>
         )}
+        <Button
+          variant={view.kind === "backups" ? "secondary" : "ghost"}
+          size="sm"
+          className="w-full justify-start"
+          onClick={() => onSelectView({ kind: "backups" })}
+        >
+          <FolderSync className="h-4 w-4" />
+          Auto Backups
+        </Button>
         <Button
           variant={view.kind === "tools" ? "secondary" : "ghost"}
           size="sm"

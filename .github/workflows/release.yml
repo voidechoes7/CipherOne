@@ -58,6 +58,35 @@ jobs:
             echo "ERROR: No CipherOne.app bundle produced by tauri ios build!"
             exit 1
           fi
+          echo "Injecting dynamic iOS Home Screen alternate icons into: $APP_PATH"
+          for pair in "AppIconN1:public/logos/n1-c1.png" "AppIconN2:public/logos/n2-lock.png" "AppIconN3:public/logos/n3-blade.png" "AppIconObsidian:public/logos/obsidian-shield.png"; do
+            ICON_NAME="${pair%%:*}"
+            SRC_PNG="${pair#*:}"
+            if [ -f "$SRC_PNG" ]; then
+              sips -s format png -z 120 120 "$SRC_PNG" --out "$APP_PATH/${ICON_NAME}@2x.png" >/dev/null
+              sips -s format png -z 180 180 "$SRC_PNG" --out "$APP_PATH/${ICON_NAME}@3x.png" >/dev/null
+              sips -s format png -z 152 152 "$SRC_PNG" --out "$APP_PATH/${ICON_NAME}~ipad@2x.png" >/dev/null
+            fi
+          done
+          python3 - "$APP_PATH/Info.plist" <<'PYPLIST'
+          import plistlib, sys
+          plist_path = sys.argv[1]
+          with open(plist_path, "rb") as f:
+              data = plistlib.load(f)
+          alt_icons = {
+              name: {"CFBundleIconFiles": [name], "UIPrerenderedIcon": True}
+              for name in ("AppIconN1", "AppIconN2", "AppIconN3", "AppIconObsidian")
+          }
+          for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
+              icons_dict = data.get(key)
+              if not isinstance(icons_dict, dict):
+                  icons_dict = {}
+              icons_dict["CFBundleAlternateIcons"] = alt_icons
+              data[key] = icons_dict
+          with open(plist_path, "wb") as f:
+              plistlib.dump(data, f, fmt=plistlib.FMT_BINARY)
+          print("Registered CFBundleAlternateIcons:", list(alt_icons.keys()))
+          PYPLIST
           echo "Packaging unsigned IPA from: $APP_PATH"
           mkdir -p src-tauri/gen/apple/build/ipa/Payload
           cp -R "$APP_PATH" src-tauri/gen/apple/build/ipa/Payload/
@@ -297,7 +326,7 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
             TAG="v${APP_VER}"
           fi
-          NOTES="CipherOne $TAG — Unified Offline-First Cybersecurity Master App (iOS Sideloadly .ipa + Android .apk + Windows .exe + Linux .deb/.AppImage). Integrates: (1) CipherVault Fortress (Full Edition, zero trial: Cryptomator Format 8 / SIV_GCM + CVZ v1 + standalone .cvxenc + configurable Argon2id + 10 themes); (2) CipherPass v0.7.3 (KDBX 4/4.1 + TOTP 2FA + NIST FIPS 203 ML-KEM-1024 Post-Quantum armor + Bitwarden import/export + long-press copy + Face ID/Biometrics + dedicated Folders menu + Zeroize/IPC hardening); (3) CipherGenX v1.1.2 (Rust CSPRNG + Diceware ES/EN + BIP-39 + Argon2id stateless vault + offline QR + ephemeral RAM history). Features Master Hub, discreet Quick Switcher Bar, isolated per-module storage & CSS, strict offline CSP (connect-src 'none'), and global Lock All RAM zeroization."
+          NOTES="CipherOne $TAG — Unified Offline-First Cybersecurity Master Suite (iOS Sideloadly .ipa + Android .apk + Windows .exe + Linux .deb/.AppImage). What's new in v1.4.0: (1) Native iOS Home Screen dynamic App Icon switching via CFBundleAlternateIcons + UIApplication.setAlternateIconName; (2) Fixed ZIP compression parameter mismatch, fixed 0 KB iOS standalone .cvxenc encryption via native asCopy:true file materialization, and enabled iOS Files destination folder picker for Save As / Export / ZIP; (3) Replaced all window.prompt/confirm dialogs with iOS WKWebView-native React modals (New Folder, Rename, Delete); (4) New Cross-Platform Automated Encrypted Backup & Incremental Sync Engine (1-Tap Mirror into unlocked CVZ vaults with SHA-256 zero-knowledge manifest + cloud-ready .zip.cvxenc snapshots + auto-sync on vault unlock); (5) Custom Argon2id parameters (Memory MiB, Rounds t, Parallelism p) in Standalone Encryptor; (6) User-initiated Face ID (no auto-prompt on module open), prominent Settings button in CipherSign/CipherKit headers, and Lock button on CipherPass UnlockScreen; (7) Complete 4-Style Global UI Redesign System (iOS Liquid Glass, Modern Vault / Bitwarden Clean, Swiss Minimal, Cyber Neon HUD) across all 5 modules (CipherVault, CipherPass, CipherGenX, CipherSign, CipherKit); (8) Security hardening: zero-overwrite CipherSign .csignkey before unlink, strict offline CSP, zero unsafe Rust."
           ok=0
           for attempt in 1 2 3 4; do
             echo "::group::Publish attempt $attempt"

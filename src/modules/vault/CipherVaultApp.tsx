@@ -1,6 +1,17 @@
 import * as React from "react";
 import { listen } from "@tauri-apps/api/event";
-import { FileArchive, KeyRound, Lock, Menu, Moon, Settings, Shield, Sun, X } from "lucide-react";
+import {
+  FileArchive,
+  FolderSync,
+  KeyRound,
+  Lock,
+  Menu,
+  Moon,
+  Settings,
+  Shield,
+  Sun,
+  X,
+} from "lucide-react";
 import { backend, isTauriRuntime, type VaultInfo } from "@/lib/api";
 import {
   isValidTheme,
@@ -11,6 +22,7 @@ import {
   type ThemeId,
 } from "@/lib/themes";
 import { cn } from "@/lib/utils";
+import { BackupProfilesView } from "./components/BackupProfilesView";
 import { CreateVaultWizard } from "./components/CreateVaultWizard";
 import { FileExplorer } from "./components/FileExplorer";
 import { PasswordGeneratorView } from "./components/PasswordGeneratorView";
@@ -300,6 +312,8 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
           />
         )}
 
+        {view.kind === "backups" && <BackupProfilesView vaults={vaults} />}
+
         {view.kind === "generator" && <PasswordGeneratorView />}
 
         {view.kind === "tools" && <ToolsView />}
@@ -321,7 +335,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
       {/* Mobile bottom tab bar (< 768px) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="surface-glass grid shrink-0 grid-cols-4 border-t border-border md:hidden"
+        className="surface-glass grid shrink-0 grid-cols-5 border-t border-border md:hidden"
         style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}
       >
         {(
@@ -332,6 +346,13 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
               icon: Shield,
               active: view.kind === "dashboard" || view.kind === "explorer",
               target: { kind: "dashboard" } as ActiveView,
+            },
+            {
+              key: "backups",
+              label: "Backup",
+              icon: FolderSync,
+              active: view.kind === "backups",
+              target: { kind: "backups" } as ActiveView,
             },
             {
               key: "tools",
@@ -363,7 +384,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
               type="button"
               onClick={() => selectView(item.target)}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors",
+                "flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
                 item.active ? "text-primary" : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -390,6 +411,8 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
           setUnlockTarget(null);
           await refreshVaults();
           selectView({ kind: "explorer", vaultId: unlocked.id });
+          // Automatically run any incremental backup profiles marked auto_run_on_unlock
+          void backend.runAutoBackupsForVault(unlocked.id).catch(() => {});
         }}
       />
     </div>

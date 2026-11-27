@@ -109,6 +109,8 @@ export const THEMES: ThemeOption[] = [
 
 export type UiStyleId =
   | "cyber-tactical"
+  | "clean-vault"
+  | "swiss-minimal"
   | "material-you"
   | "liquid-glass"
   | "minimal-sliding";
@@ -123,11 +125,25 @@ export interface UiStyleOption {
 
 export const UI_STYLES: UiStyleOption[] = [
   {
-    id: "cyber-tactical",
-    name: "Cyber Tactical",
-    badge: "PRECISION",
-    tagline: "Crisp borders, geometric grid & luminous accents",
-    description: "Compact high-density HUD cards with subtle accent glow and monospace telemetry.",
+    id: "clean-vault",
+    name: "Modern Vault",
+    badge: "CLEAN",
+    tagline: "Bitwarden / 1Password-inspired calm enterprise vault UI",
+    description: "Clean flat cards, calm blue pill controls, crisp typography, and zero cyber glow.",
+  },
+  {
+    id: "swiss-minimal",
+    name: "Swiss Minimal",
+    badge: "MINIMAL",
+    tagline: "Architectural hairline 1px grid & sharp flat controls",
+    description: "Ultra-crisp geometric layout with tight radius, hairline borders, and distraction-free focus.",
+  },
+  {
+    id: "liquid-glass",
+    name: "Liquid Glass",
+    badge: "TRANSLUCENT",
+    tagline: "Frosted glass panels, specular rims & floating dock",
+    description: "Deep blur translucency over ambient gradients with luminous top-edge glass reflections.",
   },
   {
     id: "material-you",
@@ -137,11 +153,11 @@ export const UI_STYLES: UiStyleOption[] = [
     description: "Google Material You inspired rounded 24px surfaces, pill indicators, and gentle elevation.",
   },
   {
-    id: "liquid-glass",
-    name: "Liquid Glass",
-    badge: "TRANSLUCENT",
-    tagline: "Frosted glass panels, specular rims & floating dock",
-    description: "Deep blur translucency over ambient gradients with luminous top-edge glass reflections.",
+    id: "cyber-tactical",
+    name: "Cyber Tactical",
+    badge: "PRECISION",
+    tagline: "Crisp borders, geometric grid & luminous accents",
+    description: "Compact high-density HUD cards with subtle accent glow and monospace telemetry.",
   },
   {
     id: "minimal-sliding",

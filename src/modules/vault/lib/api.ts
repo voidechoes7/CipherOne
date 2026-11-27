@@ -83,6 +83,50 @@ export interface VaultStorageInfo {
   ios_files_visible: boolean;
 }
 
+export type BackupMode = "vault_mirror" | "encrypted_snapshot";
+
+export interface BackupProfileInput {
+  id?: string | null;
+  name: string;
+  mode: BackupMode;
+  source_folder: string;
+  target_vault_id?: string | null;
+  target_vault_dir: string;
+  snapshot_output_dir?: string | null;
+  auto_run_on_unlock: boolean;
+  schedule_interval_hours: number;
+}
+
+export interface BackupProfileSummary {
+  id: string;
+  name: string;
+  mode: BackupMode;
+  source_folder: string;
+  target_vault_id: string | null;
+  target_vault_dir: string;
+  snapshot_output_dir: string | null;
+  auto_run_on_unlock: boolean;
+  schedule_interval_hours: number;
+  last_run_epoch_secs: number | null;
+  last_files_synced: number;
+  last_files_skipped: number;
+  last_bytes_synced: number;
+  last_output_path: string | null;
+  tracked_files: number;
+  is_due: boolean;
+}
+
+export interface BackupRunResult {
+  profile_id: string;
+  profile_name: string;
+  mode: BackupMode;
+  files_synced: number;
+  files_skipped: number;
+  bytes_synced: number;
+  output_path: string | null;
+  ran_at_epoch_secs: number;
+}
+
 export interface Backend {
   listVaults(): Promise<VaultInfo[]>;
   createVault(args: {
@@ -136,6 +180,7 @@ export interface Backend {
     password: string;
     suite: CipherSuite;
     kdfProfile: KdfProfile;
+    customKdf?: CustomArgon2Params;
   }): Promise<number>;
   decryptStandaloneFile(args: {
     srcPath: string;
@@ -154,11 +199,23 @@ export interface Backend {
     password: string;
     suite: CipherSuite;
     kdfProfile: KdfProfile;
+    customKdf?: CustomArgon2Params;
     dstPath?: string;
   }): Promise<string>;
   importArchive(vaultId: string, srcArchivePath: string, dstVaultDir: string): Promise<number>;
   compressPathsToZip(paths: string[], dstZipPath?: string): Promise<string>;
   extractArchive(srcArchivePath: string, dstDir?: string): Promise<string>;
+  listBackupProfiles(): Promise<BackupProfileSummary[]>;
+  saveBackupProfile(input: BackupProfileInput): Promise<BackupProfileSummary>;
+  deleteBackupProfile(profileId: string): Promise<boolean>;
+  runBackupProfile(args: {
+    profileId: string;
+    password?: string;
+    suite?: CipherSuite;
+    kdfProfile?: KdfProfile;
+    customKdf?: CustomArgon2Params;
+  }): Promise<BackupRunResult>;
+  runAutoBackupsForVault(vaultId: string): Promise<BackupRunResult[]>;
   defaultVaultPath(name?: string): Promise<string>;
   defaultExportDir(): Promise<string>;
   pickFolder(title: string): Promise<string | null>;
@@ -240,13 +297,14 @@ const tauriBackend: Backend = {
   getSettings: () => invoke<AppSettings>("vault_get_settings"),
   updateSettings: (settings) => invoke<void>("vault_update_settings", { settings }),
   touchActivity: () => invoke<void>("vault_touch_activity"),
-  encryptStandaloneFile: ({ srcPath, dstPath, password, suite, kdfProfile }) =>
+  encryptStandaloneFile: ({ srcPath, dstPath, password, suite, kdfProfile, customKdf }) =>
     invoke<number>("vault_encrypt_standalone_file", {
       srcPath,
       dstPath,
       password,
       suite,
       kdfProfile,
+      customKdf: customKdf ?? null,
     }),
   decryptStandaloneFile: ({ srcPath, dstPath, password }) =>
     invoke<number>("vault_decrypt_standalone_file", { srcPath, dstPath, password }),
@@ -263,20 +321,21 @@ const tauriBackend: Backend = {
       srcVaultDir,
       dstZipPath: dstZipPath ?? null,
     }),
-  exportEncryptedZip: ({ vaultId, srcVaultDir, password, suite, kdfProfile, dstPath }) =>
+  exportEncryptedZip: ({ vaultId, srcVaultDir, password, suite, kdfProfile, customKdf, dstPath }) =>
     invoke<string>("vault_export_encrypted_zip", {
       vaultId,
       srcVaultDir,
       password,
       suite,
       kdfProfile,
+      customKdf: customKdf ?? null,
       dstPath: dstPath ?? null,
     }),
   importArchive: (vaultId, srcArchivePath, dstVaultDir) =>
     invoke<number>("vault_import_archive", { vaultId, srcArchivePath, dstVaultDir }),
   compressPathsToZip: (paths, dstZipPath) =>
     invoke<string>("vault_compress_paths_to_zip", {
-      paths,
+      srcPaths: paths,
       dstZipPath: dstZipPath ?? null,
     }),
   extractArchive: (srcArchivePath, dstDir) =>
@@ -284,6 +343,21 @@ const tauriBackend: Backend = {
       srcArchivePath,
       dstDir: dstDir ?? null,
     }),
+  listBackupProfiles: () => invoke<BackupProfileSummary[]>("vault_list_backup_profiles"),
+  saveBackupProfile: (input) =>
+    invoke<BackupProfileSummary>("vault_save_backup_profile", { input }),
+  deleteBackupProfile: (profileId) =>
+    invoke<boolean>("vault_delete_backup_profile", { profileId }),
+  runBackupProfile: ({ profileId, password, suite, kdfProfile, customKdf }) =>
+    invoke<BackupRunResult>("vault_run_backup_profile", {
+      profileId,
+      password: password ?? null,
+      suite: suite ?? null,
+      kdfProfile: kdfProfile ?? null,
+      customKdf: customKdf ?? null,
+    }),
+  runAutoBackupsForVault: (vaultId) =>
+    invoke<BackupRunResult[]>("vault_run_auto_backups_for_vault", { vaultId }),
   defaultVaultPath: (name) => invoke<string>("vault_default_vault_path", { name: name ?? null }),
   defaultExportDir: () => invoke<string>("vault_default_export_dir"),
   pickFolder: async (title) => {
@@ -303,6 +377,17 @@ const tauriBackend: Backend = {
     }
   },
   pickFileToImport: async () => {
+    if (isIosUserAgent()) {
+      try {
+        const paths = await invoke<string[]>("cipherone_pick_ios_files", { multiple: false });
+        if (Array.isArray(paths) && paths.length > 0 && paths[0]) {
+          return paths[0];
+        }
+        return null;
+      } catch {
+        // fallback below
+      }
+    }
     try {
       const res = await open({
         directory: false,
@@ -315,6 +400,15 @@ const tauriBackend: Backend = {
     }
   },
   pickFilesToImport: async () => {
+    if (isIosUserAgent()) {
+      try {
+        const paths = await invoke<string[]>("cipherone_pick_ios_files", { multiple: true });
+        if (Array.isArray(paths)) return paths.filter(Boolean);
+        return [];
+      } catch {
+        // fallback below
+      }
+    }
     try {
       const res = await open({
         directory: false,
@@ -328,6 +422,17 @@ const tauriBackend: Backend = {
     }
   },
   pickArchiveFile: async () => {
+    if (isIosUserAgent()) {
+      try {
+        const paths = await invoke<string[]>("cipherone_pick_ios_files", { multiple: false });
+        if (Array.isArray(paths) && paths.length > 0 && paths[0]) {
+          return paths[0];
+        }
+        return null;
+      } catch {
+        // fallback below
+      }
+    }
     try {
       const res = await open({
         directory: false,
@@ -341,23 +446,47 @@ const tauriBackend: Backend = {
     }
   },
   pickExportDestination: async (defaultName) => {
-    // On iOS/Android, desktop save-file dialogs are unavailable; write directly into
-    // the app's Exports folder (exposed in iOS Files -> On My iPhone -> CipherOne).
+    const cleanName = defaultName.replace(/[\\/]+/g, "_") || "export.bin";
+    // On iOS, present the native Files folder picker so the user can export / Save As
+    // into ANY folder on iPhone, iCloud Drive, or external USB drive.
+    if (isIosUserAgent()) {
+      try {
+        const folder = await invoke<string | null>("cipherone_pick_ios_folder");
+        if (typeof folder === "string" && folder.length > 0) {
+          return `${folder.replace(/\/+$/, "")}/${cleanName}`;
+        }
+        return null;
+      } catch {
+        // Fall through to app export dir if picker unavailable
+      }
+    }
     if (isMobileUserAgent()) {
       try {
+        const pickedDir = await open({
+          directory: true,
+          multiple: false,
+          title: `Select destination folder for ${cleanName}`,
+        });
+        if (typeof pickedDir === "string" && pickedDir.length > 0) {
+          return `${pickedDir.replace(/[\\/]+$/, "")}/${cleanName}`;
+        }
+      } catch {
+        // fallback to default export dir
+      }
+      try {
         const dir = await invoke<string>("vault_default_export_dir");
-        return `${dir}/${defaultName}`;
+        return `${dir}/${cleanName}`;
       } catch {
         return null;
       }
     }
     try {
-      const res = await save({ defaultPath: defaultName, title: "Export decrypted copy" });
+      const res = await save({ defaultPath: cleanName, title: "Choose destination file" });
       if (typeof res === "string") return res;
     } catch {
       try {
         const dir = await invoke<string>("vault_default_export_dir");
-        return `${dir}/${defaultName}`;
+        return `${dir}/${cleanName}`;
       } catch {
         return null;
       }
@@ -399,6 +528,7 @@ function createBrowserMockBackend(): Backend {
     ],
     ["/Documents", []],
   ]);
+  const backupProfiles: BackupProfileSummary[] = [];
 
   return {
     listVaults: async () => vaults.map((v) => ({ ...v })),
@@ -519,7 +649,6 @@ function createBrowserMockBackend(): Backend {
       path,
       format: 8,
       cipher_combo: "SIV_GCM",
-      shortening_threshold: 220,
     }),
     closeCryptomatorVault: async () => true,
     listCryptomatorDir: async () => [],
@@ -537,6 +666,50 @@ function createBrowserMockBackend(): Backend {
     importArchive: async () => 2048,
     compressPathsToZip: async () => "/synthetic/CipherVault/archives/archive.zip",
     extractArchive: async () => "/synthetic/CipherVault/exports/extracted",
+    listBackupProfiles: async () => [...backupProfiles],
+    saveBackupProfile: async (input) => {
+      const created: BackupProfileSummary = {
+        id: input.id || `prof-${Date.now()}`,
+        name: input.name,
+        mode: input.mode,
+        source_folder: input.source_folder,
+        target_vault_id: input.target_vault_id ?? null,
+        target_vault_dir: input.target_vault_dir,
+        snapshot_output_dir: input.snapshot_output_dir ?? null,
+        auto_run_on_unlock: input.auto_run_on_unlock,
+        schedule_interval_hours: input.schedule_interval_hours,
+        last_run_epoch_secs: null,
+        last_files_synced: 0,
+        last_files_skipped: 0,
+        last_bytes_synced: 0,
+        last_output_path: null,
+        tracked_files: 0,
+        is_due: input.schedule_interval_hours > 0,
+      };
+      const idx = backupProfiles.findIndex((p) => p.id === created.id);
+      if (idx >= 0) backupProfiles[idx] = created;
+      else backupProfiles.push(created);
+      return created;
+    },
+    deleteBackupProfile: async (profileId) => {
+      const idx = backupProfiles.findIndex((p) => p.id === profileId);
+      if (idx >= 0) {
+        backupProfiles.splice(idx, 1);
+        return true;
+      }
+      return false;
+    },
+    runBackupProfile: async ({ profileId }) => ({
+      profile_id: profileId,
+      profile_name: "Demo Backup",
+      mode: "vault_mirror",
+      files_synced: 2,
+      files_skipped: 0,
+      bytes_synced: 2048,
+      output_path: "/Backups",
+      ran_at_epoch_secs: Math.floor(Date.now() / 1000),
+    }),
+    runAutoBackupsForVault: async () => [],
     defaultVaultPath: async (name) => `/synthetic/app-vaults/${name || "vault"}`,
     defaultExportDir: async () => "/synthetic/app-exports",
     pickFolder: async () => "/synthetic/new-vault",

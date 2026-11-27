@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{
     plugin::{Builder, TauriPlugin},
     Manager, Runtime,
@@ -17,6 +17,31 @@ tauri::ios_plugin_binding!(init_plugin_ios_folder);
 #[allow(dead_code)]
 struct PickFolderResponse {
     path: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[allow(dead_code)]
+struct PickFilesRequest {
+    multiple: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct PickFilesResponse {
+    paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+struct SetAppIconRequest {
+    icon_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct SetAppIconResponse {
+    applied: bool,
 }
 
 pub struct IosFolder<R: Runtime> {
@@ -39,6 +64,34 @@ impl<R: Runtime> IosFolder<R> {
     #[cfg(not(target_os = "ios"))]
     pub fn pick_folder(&self) -> Result<Option<String>, String> {
         Ok(None)
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn pick_files(&self, multiple: bool) -> Result<Vec<String>, String> {
+        let res: PickFilesResponse = self
+            .handle
+            .run_mobile_plugin("pickFiles", PickFilesRequest { multiple })
+            .map_err(|e| format!("iOS file picker failed: {e}"))?;
+        Ok(res.paths)
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    pub fn pick_files(&self, _multiple: bool) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn set_app_icon(&self, icon_name: Option<String>) -> Result<bool, String> {
+        let res: SetAppIconResponse = self
+            .handle
+            .run_mobile_plugin("setAppIcon", SetAppIconRequest { icon_name })
+            .map_err(|e| format!("iOS icon switch failed: {e}"))?;
+        Ok(res.applied)
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    pub fn set_app_icon(&self, _icon_name: Option<String>) -> Result<bool, String> {
+        Ok(false)
     }
 }
 

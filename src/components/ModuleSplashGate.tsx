@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -178,12 +178,8 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
     }
   };
 
-  useEffect(() => {
-    if (biometricLocked) {
-      void handlePrimaryAction();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moduleId, biometricLocked]);
+  // Note: Biometric unlock is intentionally user-initiated (tapping the Unlock button)
+  // rather than auto-prompting immediately when the screen opens.
 
   return (
     <div

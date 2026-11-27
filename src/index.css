@@ -1563,3 +1563,169 @@
   -webkit-backdrop-filter: blur(22px) saturate(175%);
 }
 
+/* =====================================================================
+   GLOBAL MULTI-STYLE UI REDESIGN SYSTEM (APPLIES ACROSS ALL 5 APPS + HUB)
+   Styles: liquid-glass | clean-vault | swiss-minimal | cyber-hud
+   ===================================================================== */
+
+/* ---------- 1. MODERN VAULT (Bitwarden / 1Password Clean Enterprise) ---------- */
+[data-cipherone-style="clean-vault"] .mod-hub .hub-mesh-bg {
+  opacity: 0.14;
+}
+
+[data-cipherone-style="clean-vault"] .mod-hub .hub-glass-card {
+  border-radius: 1rem !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(17, 24, 39, 0.94) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22) !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-hub[data-hub-theme="liquid-porcelain"] .hub-glass-card,
+[data-cipherone-style="clean-vault"] .mod-hub[data-hub-theme="arctic-frost"] .hub-glass-card {
+  background: #ffffff !important;
+  border: 1px solid #d5dfec !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-hub .hub-glass-pill,
+[data-cipherone-style="clean-vault"] .mod-hub .hub-glass-subtle {
+  border-radius: 0.65rem !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-vault {
+  --radius: 0.75rem;
+}
+
+[data-cipherone-style="clean-vault"] .mod-vault .bg-card,
+[data-cipherone-style="clean-vault"] .mod-vault section {
+  border-radius: 0.85rem !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+}
+
+[data-cipherone-style="clean-vault"] .mod-vault button,
+[data-cipherone-style="clean-vault"] .mod-sign button,
+[data-cipherone-style="clean-vault"] .mod-kit button {
+  border-radius: 9999px !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-genx .cyber-panel,
+[data-cipherone-style="clean-vault"] .mod-genx .cyber-elevated {
+  border-radius: 0.9rem !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2) !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-pass .cyber-grid,
+.mod-pass[data-pass-ui-style="clean-vault"] .cyber-grid {
+  background-image: none !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-pass .cyber-panel,
+.mod-pass[data-pass-ui-style="clean-vault"] .cyber-panel {
+  border-radius: 1rem !important;
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18) !important;
+  backdrop-filter: none !important;
+}
+
+[data-cipherone-style="clean-vault"] .mod-pass button,
+.mod-pass[data-pass-ui-style="clean-vault"] button {
+  border-radius: 0.65rem;
+}
+
+[data-cipherone-style="clean-vault"] .mod-pass .cyber-glow,
+.mod-pass[data-pass-ui-style="clean-vault"] .cyber-glow {
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22) !important;
+}
+
+/* ---------- 2. SWISS MINIMAL (Architectural Hairline 1px Editorial) ---------- */
+[data-cipherone-style="swiss-minimal"] .mod-hub .hub-mesh-bg {
+  opacity: 0 !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-hub .hub-glass-card,
+[data-cipherone-style="swiss-minimal"] .mod-hub .hub-glass-pill,
+[data-cipherone-style="swiss-minimal"] .mod-hub .hub-glass-subtle,
+[data-cipherone-style="swiss-minimal"] .mod-hub.hub-glass-bar {
+  border-radius: 0.35rem !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-hub .hub-glass-card {
+  background: #0d1118 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-hub[data-hub-theme="liquid-porcelain"] .hub-glass-card,
+[data-cipherone-style="swiss-minimal"] .mod-hub[data-hub-theme="arctic-frost"] .hub-glass-card {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-vault {
+  --radius: 0.25rem;
+  background-image: none !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-vault .bg-card,
+[data-cipherone-style="swiss-minimal"] .mod-vault button,
+[data-cipherone-style="swiss-minimal"] .mod-vault input,
+[data-cipherone-style="swiss-minimal"] .mod-vault select,
+[data-cipherone-style="swiss-minimal"] .mod-genx .cyber-panel,
+[data-cipherone-style="swiss-minimal"] .mod-genx button,
+[data-cipherone-style="swiss-minimal"] .mod-sign button,
+[data-cipherone-style="swiss-minimal"] .mod-kit button {
+  border-radius: 0.3rem !important;
+  box-shadow: none !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-pass .cyber-grid,
+.mod-pass[data-pass-ui-style="swiss-minimal"] .cyber-grid {
+  background-image: none !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-pass .cyber-panel,
+.mod-pass[data-pass-ui-style="swiss-minimal"] .cyber-panel {
+  border-radius: 0.35rem !important;
+  background: var(--bg-obsidian) !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-cipherone-style="swiss-minimal"] .mod-pass button,
+[data-cipherone-style="swiss-minimal"] .mod-pass input,
+.mod-pass[data-pass-ui-style="swiss-minimal"] button,
+.mod-pass[data-pass-ui-style="swiss-minimal"] input {
+  border-radius: 0.3rem !important;
+  box-shadow: none !important;
+}
+
+/* ---------- 3. CYBER NEON HUD (High-Contrast Tactical Glow) ---------- */
+[data-cipherone-style="cyber-hud"] .mod-hub .hub-glass-card {
+  border-radius: 0.9rem !important;
+  border-color: rgba(0, 240, 255, 0.34) !important;
+  box-shadow:
+    0 0 28px rgba(0, 240, 255, 0.14),
+    inset 0 1px 0 rgba(0, 240, 255, 0.28) !important;
+}
+
+[data-cipherone-style="cyber-hud"] .mod-vault .bg-card,
+[data-cipherone-style="cyber-hud"] .mod-genx .cyber-panel {
+  border-color: rgba(0, 240, 255, 0.3) !important;
+  box-shadow: 0 0 22px rgba(0, 240, 255, 0.1) !important;
+}
+
+[data-cipherone-style="cyber-hud"] .mod-vault button,
+[data-cipherone-style="cyber-hud"] .mod-sign button,
+[data-cipherone-style="cyber-hud"] .mod-kit button {
+  letter-spacing: 0.015em;
+}
+
+

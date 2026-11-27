@@ -38,6 +38,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Input } from "./ui/input";
+import { Label } from "./ui/label";
 import { Progress } from "./ui/progress";
 
 type FilterKind = "all" | "images" | "documents";
@@ -85,6 +86,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const [mounting, setMounting] = React.useState(false);
   const [dragActive, setDragActive] = React.useState(false);
 
+  // Native-modal replacements for window.prompt / window.confirm (required for iOS WKWebView)
+  const [newFolderOpen, setNewFolderOpen] = React.useState(false);
+  const [newFolderName, setNewFolderName] = React.useState("");
+  const [renameTarget, setRenameTarget] = React.useState<VaultEntry | null>(null);
+  const [renameValue, setRenameValue] = React.useState("");
+  const [deleteTarget, setDeleteTarget] = React.useState<VaultEntry | null>(null);
+  const [modalBusy, setModalBusy] = React.useState(false);
+
   const loadDirectory = React.useCallback(
     async (targetPath: string) => {
       setLoading(true);
@@ -107,7 +116,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     void backend.getMountInfo(vault.id).then(setMountInfo).catch(() => setMountInfo(null));
   }, [vault.id]);
 
-  // Native Tauri 2 drag-and-drop for files and entire folders (like MEGA / Filen).
+  // Native Tauri 2 drag-and-drop for files and entire folders.
   React.useEffect(() => {
     if (!isTauriRuntime()) return;
     let unlisten: (() => void) | undefined;
@@ -193,25 +202,44 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     return undefined;
   }, [vault.id, cwd, searchQuery, loadDirectory]);
 
-  const handleNewFolder = async () => {
-    const name = window.prompt("New folder name");
-    if (!name || !name.trim()) return;
+  const openNewFolderModal = () => {
+    setError(null);
+    setNewFolderName("");
+    setNewFolderOpen(true);
+  };
+
+  const submitNewFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = newFolderName.trim();
+    if (!cleaned) return;
+    if (cleaned.includes("/") || cleaned.includes("\\") || cleaned === "." || cleaned === "..") {
+      setError("Folder name cannot contain slashes or relative path segments.");
+      return;
+    }
+    setModalBusy(true);
     setError(null);
     try {
-      await backend.createDir(vault.id, joinPath(cwd, name.trim()));
+      await backend.createDir(vault.id, joinPath(cwd, cleaned));
+      setNewFolderOpen(false);
+      setNewFolderName("");
       await loadDirectory(cwd);
+      setNotice(`Created encrypted folder "${cleaned}"`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModalBusy(false);
     }
   };
 
   const handleImportFiles = async () => {
     setError(null);
+    setNotice(null);
     const paths = await backend.pickFilesToImport();
     if (paths.length === 0) return;
     try {
-      await backend.importPaths(vault.id, paths, cwd);
+      const bytes = await backend.importPaths(vault.id, paths, cwd);
       await loadDirectory(cwd);
+      setNotice(`Encrypted ${paths.length} file${paths.length > 1 ? "s" : ""} (${formatBytes(bytes)}) into ${cwd}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -219,11 +247,13 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   const handleImportFolder = async () => {
     setError(null);
+    setNotice(null);
     const folder = await backend.pickFolder("Select folder to encrypt into vault");
     if (!folder) return;
     try {
-      await backend.importPaths(vault.id, [folder], cwd);
+      const bytes = await backend.importPaths(vault.id, [folder], cwd);
       await loadDirectory(cwd);
+      setNotice(`Encrypted entire folder (${formatBytes(bytes)}) into ${cwd}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -245,21 +275,11 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const handleExportDir = async (entry: VaultEntry) => {
     setError(null);
     setNotice(null);
-    let dstParent = await backend.pickFolder(`Select destination folder for "${entry.name}"`);
-    if (!dstParent) {
-      const isMobile =
-        typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (!isMobile) return;
-      try {
-        dstParent = await backend.defaultExportDir();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        return;
-      }
-    }
+    const dstParent = await backend.pickFolder(`Select destination folder for "${entry.name}"`);
+    if (!dstParent) return;
     try {
       const bytes = await backend.exportDir(vault.id, entry.path, dstParent);
-      setNotice(`Exported folder "${entry.name}" (${formatBytes(bytes)}) → ${dstParent}`);
+      setNotice(`Exported folder "${entry.name}" (${formatBytes(bytes)}) → ${dstParent}/${entry.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -289,10 +309,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       cwd === "/"
         ? `${vault.name.replace(/[^a-zA-Z0-9._-]+/g, "_") || "vault"}.zip`
         : `${cwd.split("/").filter(Boolean).pop() || "folder"}.zip`;
-    const isMobile =
-      typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const dstZip = isMobile ? undefined : (await backend.pickExportDestination(baseName)) ?? undefined;
-    if (!isMobile && !dstZip) return;
+    const dstZip = await backend.pickExportDestination(baseName);
+    if (!dstZip) return;
     setArchiveBusy(true);
     try {
       const savedPath = await backend.exportAsZip(vault.id, cwd, dstZip);
@@ -314,26 +332,48 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     }
   };
 
-  const handleRename = async (entry: VaultEntry) => {
-    const next = window.prompt("Rename entry", entry.name);
-    if (!next || !next.trim() || next.trim() === entry.name) return;
+  const openRenameModal = (entry: VaultEntry) => {
+    setError(null);
+    setRenameTarget(entry);
+    setRenameValue(entry.name);
+  };
+
+  const submitRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renameTarget) return;
+    const next = renameValue.trim();
+    if (!next || next === renameTarget.name) {
+      setRenameTarget(null);
+      return;
+    }
+    setModalBusy(true);
     setError(null);
     try {
-      await backend.renameEntry(vault.id, entry.path, next.trim());
+      await backend.renameEntry(vault.id, renameTarget.path, next);
+      setRenameTarget(null);
       await loadDirectory(cwd);
+      setNotice(`Renamed to "${next}"`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModalBusy(false);
     }
   };
 
-  const handleDelete = async (entry: VaultEntry) => {
-    if (!window.confirm(`Permanently delete "${entry.name}" from this vault?`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setModalBusy(true);
     setError(null);
     try {
-      await backend.deleteEntry(vault.id, entry.path);
+      await backend.deleteEntry(vault.id, deleteTarget.path);
+      const removedName = deleteTarget.name;
+      setDeleteTarget(null);
       await loadDirectory(cwd);
+      setNotice(`Permanently deleted "${removedName}"`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModalBusy(false);
     }
   };
 
@@ -356,13 +396,13 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       )}
 
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold tracking-tight">{vault.name}</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-lg font-semibold tracking-tight">{vault.name}</h1>
             {vault.summary && <Badge variant="outline">{vault.summary.suite}</Badge>}
           </div>
-          <nav className="flex items-center gap-1 text-xs text-muted-foreground" aria-label="Breadcrumb">
+          <nav className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" aria-label="Breadcrumb">
             <button
               type="button"
               className="hover:text-foreground"
@@ -394,7 +434,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {cwd !== "/" && (
             <Button
               variant="outline"
@@ -406,11 +446,11 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
               Up
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={handleNewFolder}>
+          <Button variant="outline" size="sm" onClick={openNewFolderModal}>
             <FolderPlus className="h-4 w-4" />
             New Folder
           </Button>
-          <Button variant="outline" size="sm" onClick={handleImportFolder}>
+          <Button variant="outline" size="sm" onClick={() => void handleImportFolder()}>
             <FolderUp className="h-4 w-4" />
             Import Folder
           </Button>
@@ -418,7 +458,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             variant="outline"
             size="sm"
             disabled={archiveBusy}
-            onClick={handleImportArchive}
+            onClick={() => void handleImportArchive()}
           >
             <FileArchive className="h-4 w-4" />
             Import .zip/.7z
@@ -427,12 +467,12 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             variant="outline"
             size="sm"
             disabled={archiveBusy}
-            onClick={handleExportZip}
+            onClick={() => void handleExportZip()}
           >
             <Download className="h-4 w-4" />
             Export .zip
           </Button>
-          <Button size="sm" onClick={handleImportFiles}>
+          <Button size="sm" onClick={() => void handleImportFiles()}>
             <Upload className="h-4 w-4" />
             Import Files
           </Button>
@@ -482,7 +522,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/40 px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/40 px-4 py-3 sm:px-6">
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
@@ -519,14 +559,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       )}
 
       {error && (
-        <div className="border-b border-destructive/40 bg-destructive/10 px-6 py-3 text-sm text-destructive">
+        <div className="border-b border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive sm:px-6 sm:text-sm">
           {error}
         </div>
       )}
 
       {notice && (
-        <div className="flex items-center justify-between gap-3 border-b border-primary/35 bg-primary/10 px-6 py-2.5 text-xs text-primary">
-          <span className="truncate font-mono">{notice}</span>
+        <div className="flex items-start justify-between gap-3 border-b border-primary/35 bg-primary/10 px-4 py-2.5 text-xs text-primary sm:px-6">
+          <span className="break-all font-mono">{notice}</span>
           <button
             type="button"
             className="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold hover:bg-primary/15"
@@ -537,126 +577,235 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 md:px-6">
+      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6">
         {loading ? (
           <p className="py-12 text-center text-sm text-muted-foreground">Decrypting listing…</p>
         ) : visibleEntries.length === 0 ? (
-          <div className="my-8 rounded-lg border border-dashed border-border p-12 text-center">
+          <div className="my-8 rounded-lg border border-dashed border-border p-10 text-center">
             <Upload className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
             <p className="text-sm font-medium">
               {searchQuery ? "No matching entries." : "This folder is empty"}
             </p>
             {!searchQuery && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Drag &amp; drop files or folders here, or use Import Files / Import Folder above.
+                Use New Folder, Import Files, or Import Folder above to add encrypted items.
               </p>
             )}
           </div>
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
-                <th className="py-2 font-medium">Name</th>
-                <th className="hidden py-2 font-medium sm:table-cell">Size</th>
-                <th className="hidden py-2 font-medium md:table-cell">Modified</th>
-                <th className="py-2 text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {visibleEntries.map((entry) => (
-                <tr key={entry.path} className="hover:bg-accent/30">
-                  <td className="py-2.5 pr-3">
-                    {entry.kind === "directory" ? (
-                      <button
-                        type="button"
-                        className="flex items-center gap-2 font-medium hover:underline"
-                        onClick={() => {
-                          setSearchQuery("");
-                          setCwd(entry.path);
-                        }}
+          <div className="divide-y divide-border rounded-xl border border-border bg-card/50">
+            {visibleEntries.map((entry) => (
+              <div
+                key={entry.path}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 transition hover:bg-accent/30 sm:flex-nowrap sm:px-4"
+              >
+                <div className="min-w-0 flex-1">
+                  {entry.kind === "directory" ? (
+                    <button
+                      type="button"
+                      className="flex max-w-full items-center gap-2 text-left font-medium hover:underline"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setCwd(entry.path);
+                      }}
+                    >
+                      <Folder className="h-4 w-4 shrink-0 text-primary" />
+                      <span className="truncate text-sm">{entry.name}</span>
+                    </button>
+                  ) : entry.kind === "unreadable" ? (
+                    <div className="flex items-center gap-2 text-destructive">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span className="truncate font-mono text-xs">{entry.name}</span>
+                      <Badge variant="destructive">Unreadable</Badge>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="flex max-w-full items-center gap-2 text-left hover:text-primary"
+                      onClick={() => void handlePreview(entry)}
+                    >
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium">{entry.name}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {formatBytes(entry.size)} · {formatDate(entry.modified_ms)}
+                        </div>
+                      </div>
+                    </button>
+                  )}
+                </div>
+
+                {entry.kind !== "unreadable" && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    {entry.kind === "directory" && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title={`Export folder "${entry.name}"`}
+                        aria-label={`Export folder ${entry.name}`}
+                        onClick={() => void handleExportDir(entry)}
                       >
-                        <Folder className="h-4 w-4 shrink-0 text-primary" />
-                        <span className="truncate">{entry.name}</span>
-                      </button>
-                    ) : entry.kind === "unreadable" ? (
-                      <div className="flex items-center gap-2 text-destructive">
-                        <AlertTriangle className="h-4 w-4 shrink-0" />
-                        <span className="truncate font-mono text-xs">{entry.name}</span>
-                        <Badge variant="destructive">Unreadable</Badge>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="truncate">{entry.name}</span>
-                      </div>
+                        <Download className="h-4 w-4" />
+                      </Button>
                     )}
-                  </td>
-                  <td className="hidden py-2.5 text-xs text-muted-foreground sm:table-cell">
-                    {entry.kind === "file" ? formatBytes(entry.size) : "—"}
-                  </td>
-                  <td className="hidden py-2.5 text-xs text-muted-foreground md:table-cell">
-                    {formatDate(entry.modified_ms)}
-                  </td>
-                  <td className="py-2.5 text-right">
-                    {entry.kind !== "unreadable" && (
-                      <div className="inline-flex items-center gap-1">
-                        {entry.kind === "directory" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title={`Export folder "${entry.name}"`}
-                            aria-label={`Export folder ${entry.name}`}
-                            onClick={() => handleExportDir(entry)}
-                          >
-                            <Download className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {entry.kind === "file" && (
-                          <>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Preview ${entry.name}`}
-                              onClick={() => handlePreview(entry)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`Export ${entry.name}`}
-                              onClick={() => handleExport(entry)}
-                            >
-                              <Download className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
+                    {entry.kind === "file" && (
+                      <>
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Rename ${entry.name}`}
-                          onClick={() => handleRename(entry)}
+                          className="h-8 w-8"
+                          title={`Preview "${entry.name}"`}
+                          aria-label={`Preview ${entry.name}`}
+                          onClick={() => void handlePreview(entry)}
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Eye className="h-4 w-4" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label={`Delete ${entry.name}`}
-                          onClick={() => handleDelete(entry)}
+                          className="h-8 w-8"
+                          title={`Export "${entry.name}" to any folder`}
+                          aria-label={`Export ${entry.name}`}
+                          onClick={() => void handleExport(entry)}
                         >
-                          <Trash2 className="h-4 w-4 text-muted-foreground" />
+                          <Download className="h-4 w-4" />
                         </Button>
-                      </div>
+                      </>
                     )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      title={`Rename "${entry.name}"`}
+                      aria-label={`Rename ${entry.name}`}
+                      onClick={() => openRenameModal(entry)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      title={`Delete "${entry.name}"`}
+                      aria-label={`Delete ${entry.name}`}
+                      onClick={() => setDeleteTarget(entry)}
+                    >
+                      <Trash2 className="h-4 w-4 text-muted-foreground" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
+      {/* New Folder Dialog (iOS WKWebView safe — zero window.prompt) */}
+      <Dialog open={newFolderOpen} onOpenChange={(o) => !modalBusy && setNewFolderOpen(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>New Encrypted Folder</DialogTitle>
+            <DialogDescription>
+              Create a new encrypted directory inside <code className="font-mono">{cwd}</code>.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void submitNewFolder(e)} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-folder-name">Folder Name</Label>
+              <Input
+                id="new-folder-name"
+                autoFocus
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="e.g. Passports, Tax_2026, Private"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={modalBusy}
+                onClick={() => setNewFolderOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={modalBusy || !newFolderName.trim()}>
+                {modalBusy ? "Creating…" : "Create Folder"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rename Dialog (iOS WKWebView safe) */}
+      <Dialog open={Boolean(renameTarget)} onOpenChange={(o) => !o && !modalBusy && setRenameTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename Entry</DialogTitle>
+            <DialogDescription>
+              Re-encrypt the entry name inside the vault without writing plaintext to disk.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => void submitRename(e)} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="rename-entry-input">New Name</Label>
+              <Input
+                id="rename-entry-input"
+                autoFocus
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={modalBusy}
+                onClick={() => setRenameTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={modalBusy || !renameValue.trim()}>
+                {modalBusy ? "Saving…" : "Rename"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog (iOS WKWebView safe — zero window.confirm) */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && !modalBusy && setDeleteTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete Permanently?</DialogTitle>
+            <DialogDescription>
+              Permanently remove <strong className="text-foreground">{deleteTarget?.name}</strong> from
+              this encrypted vault. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={modalBusy}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={modalBusy}
+              onClick={() => void confirmDelete()}
+            >
+              {modalBusy ? "Deleting…" : "Delete Permanently"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* In-Memory Preview Dialog */}
       <Dialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

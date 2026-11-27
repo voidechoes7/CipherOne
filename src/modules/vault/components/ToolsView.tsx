@@ -13,6 +13,7 @@ import {
   backend,
   type CipherSuite,
   type CryptomatorVaultInfo,
+  type CustomArgon2Params,
   type KdfProfile,
   type VaultEntry,
 } from "@/lib/api";
@@ -25,6 +26,8 @@ import { Label } from "./ui/label";
 import { Select } from "./ui/select";
 import { Separator } from "./ui/separator";
 
+type KdfMode = KdfProfile | "custom";
+
 export const ToolsView: React.FC = () => {
   const isMobile =
     typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -34,7 +37,10 @@ export const ToolsView: React.FC = () => {
   const [srcFile, setSrcFile] = React.useState("");
   const [dstFile, setDstFile] = React.useState("");
   const [suite, setSuite] = React.useState<CipherSuite>("xchacha20-poly1305");
-  const [kdfProfile, setKdfProfile] = React.useState<KdfProfile>(isMobile ? "mobile" : "desktop");
+  const [kdfMode, setKdfMode] = React.useState<KdfMode>(isMobile ? "mobile" : "desktop");
+  const [customMemMiB, setCustomMemMiB] = React.useState(isMobile ? 64 : 256);
+  const [customIter, setCustomIter] = React.useState(3);
+  const [customParallel, setCustomParallel] = React.useState(isMobile ? 2 : 4);
   const [filePassword, setFilePassword] = React.useState("");
   const [fileBusy, setFileBusy] = React.useState(false);
   const [fileStatus, setFileStatus] = React.useState<string | null>(null);
@@ -55,22 +61,41 @@ export const ToolsView: React.FC = () => {
   const [cmError, setCmError] = React.useState<string | null>(null);
   const [cmNotice, setCmNotice] = React.useState<string | null>(null);
 
-  const handleCompressToZip = async () => {
+  const handleCompressFilesToZip = async () => {
     setArchiveError(null);
     setArchiveStatus(null);
     const picked = await backend.pickFilesToImport();
     if (picked.length === 0) return;
+    const dstZip = await backend.pickExportDestination("cipherone-archive.zip");
+    if (!dstZip) return;
     setArchiveBusy(true);
     try {
-      const dstZip = isMobile
-        ? undefined
-        : (await backend.pickExportDestination("cipherone-archive.zip")) ?? undefined;
-      if (!isMobile && !dstZip) {
-        setArchiveBusy(false);
-        return;
-      }
       const saved = await backend.compressPathsToZip(picked, dstZip);
       setArchiveStatus(`Created ZIP archive → ${saved}`);
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
+
+  const handleCompressFolderToZip = async () => {
+    setArchiveError(null);
+    setArchiveStatus(null);
+    const folder = await backend.pickFolder("Select folder to compress into .zip");
+    if (!folder) return;
+    const folderName =
+      folder
+        .replace(/[\\/]+$/, "")
+        .split(/[\\/]/)
+        .filter(Boolean)
+        .pop() || "folder";
+    const dstZip = await backend.pickExportDestination(`${folderName}.zip`);
+    if (!dstZip) return;
+    setArchiveBusy(true);
+    try {
+      const saved = await backend.compressPathsToZip([folder], dstZip);
+      setArchiveStatus(`Compressed folder to ZIP → ${saved}`);
     } catch (err) {
       setArchiveError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -83,15 +108,10 @@ export const ToolsView: React.FC = () => {
     setArchiveStatus(null);
     const picked = await backend.pickArchiveFile();
     if (!picked) return;
+    const dstDir = await backend.pickFolder("Select destination folder for extracted files");
+    if (!dstDir) return;
     setArchiveBusy(true);
     try {
-      const dstDir = isMobile
-        ? undefined
-        : (await backend.pickFolder("Select destination folder for extracted files")) ?? undefined;
-      if (!isMobile && !dstDir) {
-        setArchiveBusy(false);
-        return;
-      }
       const outDir = await backend.extractArchive(picked, dstDir);
       setArchiveStatus(`Extracted archive safely → ${outDir}`);
     } catch (err) {
@@ -101,37 +121,50 @@ export const ToolsView: React.FC = () => {
     }
   };
 
+  const inferOutputFileName = (sourcePath: string): string => {
+    let decoded = sourcePath;
+    try {
+      decoded = decodeURIComponent(sourcePath);
+    } catch {
+      // keep raw
+    }
+    const baseName = decoded.split(/[\\/]/).filter(Boolean).pop() || "archive.zip";
+    if (standaloneMode === "encrypt") {
+      return baseName.endsWith(".cvxenc") ? baseName : `${baseName}.cvxenc`;
+    }
+    if (baseName.endsWith(".cvxenc")) {
+      return baseName.slice(0, -".cvxenc".length) || "restored_file";
+    }
+    return `${baseName}.decrypted`;
+  };
+
   const handlePickSrcFile = async () => {
+    setFileError(null);
     const picked = await backend.pickFileToImport();
     if (!picked) return;
     setSrcFile(picked);
-    const decoded = decodeURIComponent(picked);
-    const baseName = decoded.split(/[\\/]/).filter(Boolean).pop() || "file";
+    const outName = inferOutputFileName(picked);
     if (isMobile) {
       try {
         const exportDir = await backend.defaultExportDir();
-        if (standaloneMode === "encrypt") {
-          setDstFile(`${exportDir}/${baseName}.cvxenc`);
-        } else if (baseName.endsWith(".cvxenc")) {
-          setDstFile(`${exportDir}/${baseName.slice(0, -".cvxenc".length)}`);
-        } else {
-          setDstFile(`${exportDir}/${baseName}.decrypted`);
-        }
+        setDstFile(`${exportDir}/${outName}`);
         return;
       } catch {
         // fallback below
       }
     }
-    if (standaloneMode === "encrypt") {
-      setDstFile(`${picked}.cvxenc`);
-    } else if (picked.endsWith(".cvxenc")) {
-      setDstFile(picked.slice(0, -".cvxenc".length));
-    }
+    const parent = picked.replace(/[\\/][^\\/]+$/, "");
+    const sep = picked.includes("\\") ? "\\" : "/";
+    setDstFile(parent && parent !== picked ? `${parent}${sep}${outName}` : outName);
   };
 
   const handlePickDstFile = async () => {
-    const defaultName =
-      standaloneMode === "encrypt" ? "archive.zip.cvxenc" : "restored_archive.zip";
+    setFileError(null);
+    const defaultName = srcFile.trim()
+      ? inferOutputFileName(srcFile.trim())
+      : standaloneMode === "encrypt"
+      ? "archive.zip.cvxenc"
+      : "restored_archive.zip";
     const picked = await backend.pickExportDestination(defaultName);
     if (picked) setDstFile(picked);
   };
@@ -151,21 +184,30 @@ export const ToolsView: React.FC = () => {
     setFileBusy(true);
     try {
       if (standaloneMode === "encrypt") {
+        const customKdf: CustomArgon2Params | undefined =
+          kdfMode === "custom"
+            ? {
+                m_cost: Math.max(64, Math.min(1024, Math.round(customMemMiB))) * 1024,
+                t_cost: Math.max(2, Math.min(20, Math.round(customIter))),
+                p_cost: Math.max(1, Math.min(16, Math.round(customParallel))),
+              }
+            : undefined;
         const bytes = await backend.encryptStandaloneFile({
           srcPath: srcFile.trim(),
           dstPath: dstFile.trim(),
           password: filePassword,
           suite,
-          kdfProfile,
+          kdfProfile: kdfMode === "custom" ? "desktop" : kdfMode,
+          customKdf,
         });
-        setFileStatus(`Encrypted ${formatBytes(bytes)} successfully to ${dstFile.trim()}`);
+        setFileStatus(`Encrypted ${formatBytes(bytes)} successfully → ${dstFile.trim()}`);
       } else {
         const bytes = await backend.decryptStandaloneFile({
           srcPath: srcFile.trim(),
           dstPath: dstFile.trim(),
           password: filePassword,
         });
-        setFileStatus(`Decrypted ${formatBytes(bytes)} successfully to ${dstFile.trim()}`);
+        setFileStatus(`Decrypted ${formatBytes(bytes)} successfully → ${dstFile.trim()}`);
       }
       setFilePassword("");
     } catch (err) {
@@ -228,27 +270,28 @@ export const ToolsView: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 p-8">
+    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:space-y-8 sm:p-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
           Archives, File Locker &amp; Cryptomator Interop
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Compress &amp; extract <code>.zip</code> / <code>.7z</code> archives across iOS, Android,
-          Windows &amp; Linux, encrypt standalone <code>.cvxenc</code> files, or open Cryptomator
-          Format 8 vaults.
+          Compress &amp; extract <code>.zip</code> / <code>.7z</code> archives to any folder on iOS,
+          Android, Windows &amp; Linux, encrypt standalone <code>.cvxenc</code> files with custom
+          Argon2id parameters, or open Cryptomator Format 8 vaults.
         </p>
       </div>
 
       {/* Cross-Platform ZIP / 7z Archive Utility */}
-      <section className="space-y-4 rounded-lg border border-border bg-card p-6">
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <FileArchive className="h-5 w-5 text-primary" />
             <div>
               <h2 className="text-base font-medium">ZIP &amp; 7z Archive Engine</h2>
               <p className="text-xs text-muted-foreground">
-                Pure-Rust Deflate ZIP compressor &amp; ZIP / 7z extractor with Zip-Slip protection.
+                Pure-Rust Deflate ZIP compressor &amp; ZIP / 7z extractor with Zip-Slip protection
+                and custom destination folder picker.
               </p>
             </div>
           </div>
@@ -260,10 +303,19 @@ export const ToolsView: React.FC = () => {
             type="button"
             variant="secondary"
             disabled={archiveBusy}
-            onClick={() => void handleCompressToZip()}
+            onClick={() => void handleCompressFilesToZip()}
           >
             <FileArchive className="h-4 w-4" />
             {archiveBusy ? "Working…" : "Compress Files → .zip"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={archiveBusy}
+            onClick={() => void handleCompressFolderToZip()}
+          >
+            <FolderOpen className="h-4 w-4" />
+            {archiveBusy ? "Working…" : "Compress Folder → .zip"}
           </Button>
           <Button
             type="button"
@@ -277,11 +329,13 @@ export const ToolsView: React.FC = () => {
         </div>
 
         {archiveError && <p className="text-sm text-destructive">{archiveError}</p>}
-        {archiveStatus && <p className="break-all font-mono text-xs text-primary">{archiveStatus}</p>}
+        {archiveStatus && (
+          <p className="break-all font-mono text-xs text-primary">{archiveStatus}</p>
+        )}
       </section>
 
       {/* Standalone File Encryptor */}
-      <section className="space-y-4 rounded-lg border border-border bg-card p-6">
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <FileArchive className="h-5 w-5 text-primary" />
@@ -317,10 +371,12 @@ export const ToolsView: React.FC = () => {
           </div>
         </div>
 
-        <form onSubmit={handleRunStandalone} className="space-y-4">
+        <form onSubmit={(e) => void handleRunStandalone(e)} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="st-src">
-              {standaloneMode === "encrypt" ? "Source File (.zip, .7z, etc.)" : "Encrypted File (.cvxenc)"}
+              {standaloneMode === "encrypt"
+                ? "Source File (.zip, .7z, etc.)"
+                : "Encrypted File (.cvxenc)"}
             </Label>
             <div className="flex gap-2">
               <Input
@@ -329,7 +385,7 @@ export const ToolsView: React.FC = () => {
                 onChange={(e) => setSrcFile(e.target.value)}
                 placeholder="/path/to/archive.zip"
               />
-              <Button type="button" variant="outline" onClick={handlePickSrcFile}>
+              <Button type="button" variant="outline" onClick={() => void handlePickSrcFile()}>
                 <FolderOpen className="h-4 w-4" />
                 Browse
               </Button>
@@ -337,7 +393,7 @@ export const ToolsView: React.FC = () => {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="st-dst">Output File</Label>
+            <Label htmlFor="st-dst">Output File (tap Save As to choose any folder)</Label>
             <div className="flex gap-2">
               <Input
                 id="st-dst"
@@ -345,36 +401,90 @@ export const ToolsView: React.FC = () => {
                 onChange={(e) => setDstFile(e.target.value)}
                 placeholder="/path/to/archive.zip.cvxenc"
               />
-              <Button type="button" variant="outline" onClick={handlePickDstFile}>
-                Save As
+              <Button type="button" variant="outline" onClick={() => void handlePickDstFile()}>
+                Save As…
               </Button>
             </div>
           </div>
 
           {standaloneMode === "encrypt" && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="st-suite">Cipher Suite</Label>
-                <Select
-                  id="st-suite"
-                  value={suite}
-                  onChange={(e) => setSuite(e.target.value as CipherSuite)}
-                >
-                  <option value="xchacha20-poly1305">XChaCha20-Poly1305 (256-bit)</option>
-                  <option value="aes256-gcm">AES-256-GCM (256-bit)</option>
-                </Select>
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="st-suite">Cipher Suite</Label>
+                  <Select
+                    id="st-suite"
+                    value={suite}
+                    onChange={(e) => setSuite(e.target.value as CipherSuite)}
+                  >
+                    <option value="xchacha20-poly1305">XChaCha20-Poly1305 (256-bit)</option>
+                    <option value="aes256-gcm">AES-256-GCM (256-bit)</option>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="st-kdf">Argon2id KDF Profile</Label>
+                  <Select
+                    id="st-kdf"
+                    value={kdfMode}
+                    onChange={(e) => setKdfMode(e.target.value as KdfMode)}
+                  >
+                    <option value="desktop">Desktop (256 MiB · t=3 · p=4)</option>
+                    <option value="mobile">Mobile (64 MiB · t=3 · p=2)</option>
+                    <option value="custom">Custom (Memory / Rounds / Parallelism)</option>
+                  </Select>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="st-kdf">Argon2id Profile</Label>
-                <Select
-                  id="st-kdf"
-                  value={kdfProfile}
-                  onChange={(e) => setKdfProfile(e.target.value as KdfProfile)}
-                >
-                  <option value="desktop">Desktop (256 MiB, t=3)</option>
-                  <option value="mobile">Mobile (64 MiB, t=3)</option>
-                </Select>
-              </div>
+
+              {kdfMode === "custom" && (
+                <div className="space-y-2 rounded-lg border border-border bg-background/60 p-3">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="space-y-1">
+                      <Label htmlFor="st-kdf-mem" className="text-xs">
+                        Memory (MiB)
+                      </Label>
+                      <Input
+                        id="st-kdf-mem"
+                        type="number"
+                        min={16}
+                        max={1024}
+                        step={16}
+                        value={customMemMiB}
+                        onChange={(e) => setCustomMemMiB(Number(e.target.value))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="st-kdf-iter" className="text-xs">
+                        Rounds (t)
+                      </Label>
+                      <Input
+                        id="st-kdf-iter"
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={customIter}
+                        onChange={(e) => setCustomIter(Number(e.target.value))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="st-kdf-par" className="text-xs">
+                        Parallelism (p)
+                      </Label>
+                      <Input
+                        id="st-kdf-par"
+                        type="number"
+                        min={1}
+                        max={16}
+                        value={customParallel}
+                        onChange={(e) => setCustomParallel(Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    OWASP recommended minimum: 64 MiB, t=3, p=2. On iPhone/iPad keep Memory ≤ 256
+                    MiB to stay within iOS Jetsam limits.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
@@ -391,7 +501,7 @@ export const ToolsView: React.FC = () => {
           </div>
 
           {fileError && <p className="text-sm text-destructive">{fileError}</p>}
-          {fileStatus && <p className="text-sm text-primary">{fileStatus}</p>}
+          {fileStatus && <p className="break-all font-mono text-xs text-primary">{fileStatus}</p>}
 
           <Button type="submit" disabled={fileBusy}>
             {fileBusy
@@ -406,7 +516,7 @@ export const ToolsView: React.FC = () => {
       <Separator />
 
       {/* Cryptomator Vault Format 8 Reader */}
-      <section className="space-y-4 rounded-lg border border-border bg-card p-6">
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-medium">
@@ -430,7 +540,7 @@ export const ToolsView: React.FC = () => {
         </div>
 
         {!cmInfo ? (
-          <form onSubmit={handleOpenCryptomator} className="space-y-4">
+          <form onSubmit={(e) => void handleOpenCryptomator(e)} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="cm-folder">Cryptomator Vault Folder</Label>
               <div className="flex gap-2">
@@ -484,7 +594,7 @@ export const ToolsView: React.FC = () => {
               )}
             </div>
             {cmError && <p className="text-sm text-destructive">{cmError}</p>}
-            {cmNotice && <p className="text-sm text-primary">{cmNotice}</p>}
+            {cmNotice && <p className="break-all font-mono text-xs text-primary">{cmNotice}</p>}
             {cmEntries.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 Empty directory.
@@ -526,7 +636,7 @@ export const ToolsView: React.FC = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleExportCmFile(entry)}
+                            onClick={() => void handleExportCmFile(entry)}
                           >
                             <Download className="h-3.5 w-3.5" />
                             Export

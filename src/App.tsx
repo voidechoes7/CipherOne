@@ -6,18 +6,22 @@ import { QuickSwitcherBar } from "./components/QuickSwitcherBar";
 import {
   authenticateHubBiometric,
   checkHubBiometrics,
+  getHubLogoOption,
   loadBiometricGates,
   loadHubLogo,
   loadHubTheme,
+  loadHubUiStyle,
   loadShowIntro,
   saveBiometricGates,
   saveHubLogo,
   saveHubTheme,
+  saveHubUiStyle,
   saveShowIntro,
   type BiometricGateMap,
   type HubBiometricCapability,
   type HubLogoId,
   type HubThemeId,
+  type HubUiStyleId,
 } from "./lib/hubPrefs";
 import { CipherVaultApp } from "./modules/vault/CipherVaultApp";
 import { CipherPassApp } from "./modules/pass/CipherPassApp";
@@ -59,9 +63,11 @@ export const App: React.FC = () => {
   const [mountedModules, setMountedModules] =
     useState<Record<CipherOneModule, boolean>>(EMPTY_MODULE_MAP);
 
-  // Hub personalization & independent per-app biometric locks (managed securely inside each module's Settings)
+  // Hub personalization, global UI design style & independent per-app biometric locks
   const [hubLogo, setHubLogo] = useState<HubLogoId>(() => loadHubLogo());
   const [hubTheme, setHubTheme] = useState<HubThemeId>(() => loadHubTheme());
+  const [hubUiStyle, setHubUiStyle] = useState<HubUiStyleId>(() => loadHubUiStyle());
+  const [iconStatus, setIconStatus] = useState<string | null>(null);
   const [biometricGates, setBiometricGates] = useState<BiometricGateMap>(() =>
     loadBiometricGates()
   );
@@ -103,14 +109,37 @@ export const App: React.FC = () => {
     return () => document.removeEventListener("visibilitychange", onVisChange);
   }, [biometricGates]);
 
-  const handleChangeLogo = useCallback((id: HubLogoId) => {
+  const handleChangeLogo = useCallback(async (id: HubLogoId) => {
     setHubLogo(id);
     saveHubLogo(id);
+    setIconStatus(null);
+    const opt = getHubLogoOption(id);
+    if (isTauriRuntime() && /iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      try {
+        const applied = await invoke<boolean>("cipherone_set_ios_app_icon", {
+          iconName: opt.iosIconName,
+        });
+        if (applied) {
+          setIconStatus(`Ícono de pantalla de inicio de iOS actualizado a ${opt.name}.`);
+        }
+      } catch (err) {
+        setIconStatus(
+          `Logo in-app actualizado (${opt.name}). iOS Home Screen: ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+      }
+    }
   }, []);
 
   const handleChangeTheme = useCallback((id: HubThemeId) => {
     setHubTheme(id);
     saveHubTheme(id);
+  }, []);
+
+  const handleChangeUiStyle = useCallback((id: HubUiStyleId) => {
+    setHubUiStyle(id);
+    saveHubUiStyle(id);
   }, []);
 
   /**
@@ -147,6 +176,12 @@ export const App: React.FC = () => {
   const handleToggleShowIntro = useCallback((show: boolean) => {
     setShowIntro(show);
     saveShowIntro(show);
+  }, []);
+
+  const handleLockSingleModule = useCallback((mod: "vault" | "pass" | "sign" | "kit") => {
+    setGateUnlocked((prev) => ({ ...prev, [mod]: false }));
+    setIntroSeen((prev) => ({ ...prev, [mod]: false }));
+    setPendingModule(mod);
   }, []);
 
   const enterModuleDirectly = useCallback((mod: CipherOneModule) => {
@@ -214,7 +249,10 @@ export const App: React.FC = () => {
   const showingModule = activeScreen !== "hub" && pendingModule === null;
 
   return (
-    <div className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#07090F]">
+    <div
+      data-cipherone-style={hubUiStyle}
+      className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#07090F]"
+    >
       {showingModule && (
         <QuickSwitcherBar
           activeModule={activeScreen}
@@ -259,11 +297,14 @@ export const App: React.FC = () => {
             lockingAll={lockingAll}
             hubLogo={hubLogo}
             hubTheme={hubTheme}
+            hubUiStyle={hubUiStyle}
+            iconStatus={iconStatus}
             biometricGates={biometricGates}
             biometricCap={biometricCap}
             showIntro={showIntro}
-            onChangeLogo={handleChangeLogo}
+            onChangeLogo={(id) => void handleChangeLogo(id)}
             onChangeTheme={handleChangeTheme}
+            onChangeUiStyle={handleChangeUiStyle}
             onToggleShowIntro={handleToggleShowIntro}
             onSelectModule={requestOpenModule}
             onLockAll={() => void handleLockAll()}
@@ -292,6 +333,7 @@ export const App: React.FC = () => {
               biometricGateEnabled={biometricGates.pass}
               biometricLabel={biometricCap.label}
               onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("pass", next)}
+              onLockModule={() => handleLockSingleModule("pass")}
             />
           </div>
         )}

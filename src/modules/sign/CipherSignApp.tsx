@@ -165,6 +165,7 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
   const [qrModal, setQrModal] = useState<{ label: string; pub: string; fp: string; dataUrl: string } | null>(
     null
   );
+  const [deleteIdentityTarget, setDeleteIdentityTarget] = useState<IdentitySummary | null>(null);
 
   // Message sign / verify state
   const [msgInput, setMsgInput] = useState("");
@@ -325,15 +326,19 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
     }
   };
 
-  const handleDeleteIdentity = async (item: IdentitySummary) => {
-    if (!window.confirm(`¿Eliminar permanentemente la llave "${item.label}" (${item.fingerprint})?`)) {
-      return;
-    }
+  const handleDeleteIdentity = (item: IdentitySummary) => {
+    setDeleteIdentityTarget(item);
+  };
+
+  const confirmDeleteIdentity = async () => {
+    if (!deleteIdentityTarget) return;
+    const item = deleteIdentityTarget;
     setError(null);
     try {
       await invoke("sign_delete_identity", { id: item.id });
+      setDeleteIdentityTarget(null);
       await refreshIdentities();
-      setNotice(`Identidad "${item.label}" eliminada.`);
+      setNotice(`Identidad "${item.label}" eliminada y sobrescrita con ceros.`);
     } catch (err) {
       setError(String(err));
     }
@@ -402,6 +407,17 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
   };
 
   const pickSingleFile = async (title: string): Promise<string | null> => {
+    if (isIos() && isTauriRuntime()) {
+      try {
+        const paths = await invoke<string[]>("cipherone_pick_ios_files", { multiple: false });
+        if (Array.isArray(paths) && paths.length > 0 && paths[0]) {
+          return paths[0];
+        }
+        return null;
+      } catch {
+        // fallback below
+      }
+    }
     try {
       const picked = await openDialog({ directory: false, multiple: false, title });
       return typeof picked === "string" ? picked : null;
@@ -554,26 +570,45 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => void handleLockAll()}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
-              unlockedIdentities.length > 0
-                ? "border-amber-400/50 bg-amber-500/20 text-amber-300"
-                : "hub-glass-pill"
-            }`}
-          >
-            <Lock className="h-3.5 w-3.5" />
-            <span>
-              {unlockedIdentities.length > 0
-                ? `Lock (${unlockedIdentities.length})`
-                : "Locked"}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setTab(tab === "settings" ? "identities" : "settings");
+                setError(null);
+                setNotice(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                tab === "settings"
+                  ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
+                  : "hub-glass-pill"
+              }`}
+              title="Ajustes y Face ID de CipherSign"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Ajustes</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleLockAll()}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                unlockedIdentities.length > 0
+                  ? "border-amber-400/50 bg-amber-500/20 text-amber-300"
+                  : "hub-glass-pill"
+              }`}
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>
+                {unlockedIdentities.length > 0
+                  ? `Lock (${unlockedIdentities.length})`
+                  : "Locked"}
+              </span>
+            </button>
+          </div>
         </div>
 
-        {/* Tab strip */}
-        <nav className="mx-auto mt-3 flex max-w-4xl gap-1.5 overflow-x-auto pb-0.5">
+        {/* Tab strip — fits all 5 tabs cleanly on iPhone without scrolling Ajustes off-screen */}
+        <nav className="mx-auto mt-3 grid max-w-4xl grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -586,14 +621,14 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
                   setError(null);
                   setNotice(null);
                 }}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                className={`inline-flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition active:scale-95 sm:px-3 sm:text-xs ${
                   active
                     ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
                     : "hub-glass-subtle opacity-80 hover:opacity-100"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t.label}</span>
               </button>
             );
           })}
@@ -1256,6 +1291,51 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
             <div className="font-mono text-xs font-bold hub-accent-text">{qrModal.fp}</div>
             <div className="hub-glass-subtle break-all rounded-xl p-2 font-mono text-[10px]">
               {qrModal.pub}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Delete Identity Confirmation Modal (iOS WKWebView safe) */}
+      {deleteIdentityTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md"
+          onClick={() => setDeleteIdentityTarget(null)}
+        >
+          <div
+            className="hub-glass-card w-full max-w-sm space-y-4 rounded-3xl p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-rose-400">Eliminar Identidad Ed25519</span>
+              <button
+                type="button"
+                onClick={() => setDeleteIdentityTarget(null)}
+                className="hub-glass-subtle rounded-full p-1.5"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed opacity-85">
+              ¿Eliminar permanentemente la llave{" "}
+              <strong>{deleteIdentityTarget.label}</strong> (
+              <code className="font-mono">{deleteIdentityTarget.fingerprint}</code>)? El archivo
+              cifrado será sobrescrito con ceros antes de borrarse.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteIdentityTarget(null)}
+                className="hub-glass-pill rounded-xl px-3.5 py-2 text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDeleteIdentity()}
+                className="rounded-xl border border-rose-500/50 bg-rose-500/20 px-3.5 py-2 text-xs font-bold text-rose-300"
+              >
+                Eliminar definitivamente
+              </button>
             </div>
           </div>
         </div>

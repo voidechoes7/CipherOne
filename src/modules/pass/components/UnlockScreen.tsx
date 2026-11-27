@@ -59,6 +59,7 @@ interface Props {
   biometricGateEnabled?: boolean;
   biometricLabel?: string;
   onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
+  onLockModule?: () => void;
   onThemeChange: (t: ThemeId) => void;
   onUiStyleChange: (s: UiStyleId) => void;
   onUnlocked: (status: VaultStatus) => void;
@@ -72,6 +73,7 @@ export const UnlockScreen: React.FC<Props> = ({
   biometricGateEnabled = false,
   biometricLabel = "Face ID",
   onToggleBiometricGate,
+  onLockModule,
   onThemeChange,
   onUiStyleChange,
   onUnlocked,
@@ -458,6 +460,17 @@ export const UnlockScreen: React.FC<Props> = ({
               <Settings className="w-3.5 h-3.5 text-cyan-400" />
               <span>Settings</span>
             </button>
+            {onLockModule && (
+              <button
+                type="button"
+                onClick={onLockModule}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25 transition"
+                title="Bloquear módulo CipherPass ahora"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Lock</span>
+              </button>
+            )}
           </div>
         </div>
 

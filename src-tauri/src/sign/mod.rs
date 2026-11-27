@@ -318,6 +318,14 @@ pub fn sign_delete_identity(
         guard.remove(id.trim());
     }
     if path.exists() {
+        if let Ok(meta) = fs::metadata(&path) {
+            let len = meta.len().min(1024 * 1024) as usize;
+            if let Ok(mut f) = fs::OpenOptions::new().write(true).open(&path) {
+                let zeros = vec![0u8; len];
+                let _ = f.write_all(&zeros);
+                let _ = f.sync_all();
+            }
+        }
         fs::remove_file(&path).map_err(|e| format!("Failed to delete identity: {e}"))?;
         Ok(true)
     } else {

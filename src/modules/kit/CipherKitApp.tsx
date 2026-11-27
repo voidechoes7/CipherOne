@@ -256,15 +256,30 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleClearRam}
-            className="hub-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95"
-            title="Borrar todos los campos del formulario en RAM"
-          >
-            <Eraser className="h-3.5 w-3.5" />
-            <span>Limpiar RAM</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTab(tab === "settings" ? "builder" : "settings")}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                tab === "settings"
+                  ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
+                  : "hub-glass-pill"
+              }`}
+              title="Ajustes y Face ID de CipherKit"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Ajustes</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleClearRam}
+              className="hub-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95"
+              title="Borrar todos los campos del formulario en RAM"
+            >
+              <Eraser className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Limpiar RAM</span>
+            </button>
+          </div>
         </div>
 
         <nav className="mx-auto mt-3 flex max-w-4xl gap-1.5">

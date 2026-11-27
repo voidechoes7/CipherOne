@@ -23,12 +23,15 @@ import {
 import {
   getHubLogoOption,
   getHubThemeOption,
+  getHubUiStyleOption,
   HUB_LOGOS,
   HUB_THEMES,
+  HUB_UI_STYLES,
   type BiometricGateMap,
   type HubBiometricCapability,
   type HubLogoId,
   type HubThemeId,
+  type HubUiStyleId,
 } from "../lib/hubPrefs";
 
 export type CipherOneModule = "vault" | "pass" | "genx" | "sign" | "kit";
@@ -40,11 +43,14 @@ interface MasterHubProps {
   lockingAll: boolean;
   hubLogo: HubLogoId;
   hubTheme: HubThemeId;
+  hubUiStyle: HubUiStyleId;
+  iconStatus?: string | null;
   biometricGates: BiometricGateMap;
   biometricCap: HubBiometricCapability;
   showIntro: boolean;
   onChangeLogo: (id: HubLogoId) => void;
   onChangeTheme: (id: HubThemeId) => void;
+  onChangeUiStyle: (id: HubUiStyleId) => void;
   onToggleShowIntro: (show: boolean) => void;
   onSelectModule: (mod: CipherOneModule) => void;
   onLockAll: () => void;
@@ -57,11 +63,14 @@ export const MasterHub: React.FC<MasterHubProps> = ({
   lockingAll,
   hubLogo,
   hubTheme,
+  hubUiStyle,
+  iconStatus = null,
   biometricGates,
   biometricCap,
   showIntro,
   onChangeLogo,
   onChangeTheme,
+  onChangeUiStyle,
   onToggleShowIntro,
   onSelectModule,
   onLockAll,
@@ -70,6 +79,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
   const anyUnlocked = vaultUnlockedCount > 0 || passUnlocked || signUnlockedCount > 0;
   const activeLogo = getHubLogoOption(hubLogo);
   const activeTheme = getHubThemeOption(hubTheme);
+  const activeUiStyle = getHubUiStyleOption(hubUiStyle);
   const isLight = activeTheme.mode === "light";
   const BioIcon = biometricCap.label.toLowerCase().includes("face") ? ScanFace : Fingerprint;
 
@@ -212,11 +222,11 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   Cipher<span className="hub-accent-text">One</span>
                 </h1>
                 <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
-                  v1.3.1
+                  v1.4.0
                 </span>
               </div>
               <p className="hub-muted text-xs">
-                Master Suite Offline-First · {activeTheme.name}
+                Master Suite Offline-First · {activeUiStyle.name} · {activeTheme.name}
               </p>
             </div>
           </div>
@@ -458,6 +468,47 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                         )}
                       </div>
                       <span className="line-clamp-1 text-[10px] font-semibold">{logo.tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {iconStatus && (
+                <p className="rounded-xl border border-cyan-400/35 bg-cyan-500/12 px-3 py-2 text-[11px] font-medium text-cyan-300">
+                  {iconStatus}
+                </p>
+              )}
+              <p className="hub-muted text-[10px]">
+                En iOS, cambiar el logo también actualiza el ícono nativo de CipherOne en tu pantalla
+                de inicio (SpringBoard).
+              </p>
+            </section>
+
+            {/* 1.5. Complete UI Design Style Redesign (Applies across ALL 5 modules + Hub) */}
+            <section className="mt-5 space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider opacity-80">
+                Estilo de Interfaz Global (Todas las Apps)
+              </h3>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {HUB_UI_STYLES.map((style) => {
+                  const selected = style.id === hubUiStyle;
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      onClick={() => onChangeUiStyle(style.id)}
+                      className={`flex flex-col gap-1 rounded-2xl border px-3 py-2.5 text-left transition active:scale-95 ${
+                        selected
+                          ? "border-cyan-400 bg-cyan-500/15 shadow-[0_0_16px_rgba(6,182,212,0.22)]"
+                          : "hub-glass-subtle"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{style.name}</span>
+                        <span className="rounded-full border border-white/15 px-1.5 py-0.5 font-mono text-[9px] font-bold opacity-80">
+                          {style.badge}
+                        </span>
+                      </div>
+                      <span className="hub-muted text-[10px] leading-snug">{style.subtitle}</span>
                     </button>
                   );
                 })}

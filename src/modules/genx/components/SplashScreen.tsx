@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Fingerprint,
   ArrowRight,
@@ -44,13 +44,7 @@ export function SplashScreen({
     }
   };
 
-  useEffect(() => {
-    if (requireBiometric) {
-      void triggerBiometric();
-    }
-    // Only auto-prompt once when splash mounts in locked state
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requireBiometric]);
+  // Biometric unlock is triggered strictly when the user taps the Unlock button.
 
   return (
     <div className="cyber-bg safe-area-pad flex min-h-screen w-full flex-col items-center justify-center px-5 py-10">

@@ -67,6 +67,27 @@ async fn cipherone_pick_ios_folder(app: AppHandle) -> Result<Option<String>, Str
         .map_err(|e| format!("iOS folder picker task failed: {e}"))?
 }
 
+/// Presents Apple's native `UIDocumentPickerViewController` in copy-import mode (`asCopy: true`)
+/// on iOS so iCloud Drive / File Provider documents are fully materialized before reading.
+#[tauri::command]
+async fn cipherone_pick_ios_files(app: AppHandle, multiple: bool) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || app.ios_folder().pick_files(multiple))
+        .await
+        .map_err(|e| format!("iOS file picker task failed: {e}"))?
+}
+
+/// Switches the native iOS Home Screen icon (`UIApplication.shared.setAlternateIconName`).
+/// Pass `None` or empty string to restore the primary N4 icon. Returns `false` on non-iOS.
+#[tauri::command]
+async fn cipherone_set_ios_app_icon(
+    app: AppHandle,
+    icon_name: Option<String>,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || app.ios_folder().set_app_icon(icon_name))
+        .await
+        .map_err(|e| format!("iOS icon switcher task failed: {e}"))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let vault_state = VaultAppState::new();
@@ -137,6 +158,8 @@ pub fn run() {
             cipherone_security_status,
             cipherone_lock_all,
             cipherone_pick_ios_folder,
+            cipherone_pick_ios_files,
+            cipherone_set_ios_app_icon,
             // CipherVault (Fortress — full version, no trial/access gate)
             vault::commands::vault_storage_info,
             vault::commands::vault_default_vault_path,
@@ -177,6 +200,11 @@ pub fn run() {
             vault::commands::vault_import_archive,
             vault::commands::vault_compress_paths_to_zip,
             vault::commands::vault_extract_archive,
+            vault::commands::vault_list_backup_profiles,
+            vault::commands::vault_save_backup_profile,
+            vault::commands::vault_delete_backup_profile,
+            vault::commands::vault_run_backup_profile,
+            vault::commands::vault_run_auto_backups_for_vault,
             vault::commands::vault_open_cryptomator_vault,
             vault::commands::vault_close_cryptomator_vault,
             vault::commands::vault_list_cryptomator_dir,

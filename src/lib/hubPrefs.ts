@@ -15,11 +15,25 @@ export type HubThemeId =
   | "liquid-porcelain"
   | "arctic-frost";
 
+export type HubUiStyleId =
+  | "liquid-glass"
+  | "clean-vault"
+  | "swiss-minimal"
+  | "cyber-hud";
+
 export interface HubLogoOption {
   id: HubLogoId;
   name: string;
   tag: string;
   src: string;
+  iosIconName: string | null;
+}
+
+export interface HubUiStyleOption {
+  id: HubUiStyleId;
+  name: string;
+  badge: string;
+  subtitle: string;
 }
 
 export interface HubThemeOption {
@@ -32,36 +46,68 @@ export interface HubThemeOption {
 
 export type BiometricGateMap = Record<CipherOneModule, boolean>;
 
+export const HUB_UI_STYLES: HubUiStyleOption[] = [
+  {
+    id: "liquid-glass",
+    name: "iOS Liquid Glass",
+    badge: "FROSTED",
+    subtitle: "Cristal translúcido, bordes especulares y controles pill suaves",
+  },
+  {
+    id: "clean-vault",
+    name: "Modern Vault",
+    badge: "CLEAN",
+    subtitle: "Estilo Bitwarden / 1Password: sobrio, limpio, profesional y sin neón",
+  },
+  {
+    id: "swiss-minimal",
+    name: "Swiss Minimal",
+    badge: "EDITORIAL",
+    subtitle: "Geometría nítida, líneas finas 1px, botones planos y cero ruido visual",
+  },
+  {
+    id: "cyber-hud",
+    name: "Cyber Neon HUD",
+    badge: "TACTICAL",
+    subtitle: "Estética cyberpunk de alto contraste con acentos luminosos HUD",
+  },
+];
+
 export const HUB_LOGOS: HubLogoOption[] = [
   {
     id: "n4-reactor",
     name: "Trinity Reactor",
     tag: "N4 · Default",
     src: "/logos/n4-reactor.png",
+    iosIconName: null,
   },
   {
     id: "n1-c1",
     name: "Cyber C1 Monolith",
     tag: "N1",
     src: "/logos/n1-c1.png",
+    iosIconName: "AppIconN1",
   },
   {
     id: "n2-lock",
     name: "Neon Lock Core",
     tag: "N2",
     src: "/logos/n2-lock.png",
+    iosIconName: "AppIconN2",
   },
   {
     id: "n3-blade",
     name: "Holo Katana",
     tag: "N3",
     src: "/logos/n3-blade.png",
+    iosIconName: "AppIconN3",
   },
   {
     id: "obsidian-shield",
     name: "Obsidian Shield",
     tag: "Classic",
     src: "/logos/obsidian-shield.png",
+    iosIconName: "AppIconObsidian",
   },
 ];
 
@@ -112,8 +158,31 @@ export const HUB_THEMES: HubThemeOption[] = [
 
 const KEY_LOGO = "cipherone_hub_logo_v1";
 const KEY_THEME = "cipherone_hub_theme_v1";
+const KEY_UI_STYLE = "cipherone_hub_ui_style_v1";
 const KEY_GATES = "cipherone_hub_biometric_gates_v1";
 const KEY_INTRO = "cipherone_hub_show_intro_v1";
+
+export function loadHubUiStyle(): HubUiStyleId {
+  try {
+    const raw = localStorage.getItem(KEY_UI_STYLE);
+    if (raw && HUB_UI_STYLES.some((s) => s.id === raw)) return raw as HubUiStyleId;
+  } catch {
+    // ignore
+  }
+  return "liquid-glass";
+}
+
+export function saveHubUiStyle(id: HubUiStyleId): void {
+  try {
+    localStorage.setItem(KEY_UI_STYLE, id);
+  } catch {
+    // ignore
+  }
+}
+
+export function getHubUiStyleOption(id: HubUiStyleId): HubUiStyleOption {
+  return HUB_UI_STYLES.find((s) => s.id === id) ?? HUB_UI_STYLES[0];
+}
 
 export function loadHubLogo(): HubLogoId {
   try {
