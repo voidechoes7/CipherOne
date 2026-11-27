@@ -19,11 +19,13 @@ use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
 const KEY_AAD_DOMAIN: &[u8] = b"CIPHERSIGN-KEY-V1\0";
-const MSG_SIGN_DOMAIN: &[u8] = b"CIPHERSIGN-V1-MSG\0";
-const FILE_SIGN_DOMAIN: &[u8] = b"CIPHERSIGN-V1-FILE\0";
+const MSG_SIGN_DOMAIN_V1: &[u8] = b"CIPHERSIGN-V1-MSG\0";
+const FILE_SIGN_DOMAIN_V1: &[u8] = b"CIPHERSIGN-V1-FILE\0";
+const MSG_SIGN_DOMAIN_V2: &[u8] = b"CIPHERSIGN-V2-MSG\0";
+const FILE_SIGN_DOMAIN_V2: &[u8] = b"CIPHERSIGN-V2-FILE\0";
 const FP_DOMAIN: &[u8] = b"CIPHERSIGN-FP-V1\0";
 
-pub const MIN_PASSPHRASE_CHARS: usize = 8;
+pub const MIN_PASSPHRASE_CHARS: usize = 12;
 pub const MIN_KDF_MEM_KIB: u32 = 64 * 1024;
 pub const MAX_KDF_MEM_KIB: u32 = 512 * 1024;
 pub const MIN_KDF_ITERATIONS: u32 = 3;
@@ -410,9 +412,9 @@ pub fn unlock_identity(
     })
 }
 
-fn msg_signing_digest(timestamp_utc: &str, message: &str) -> [u8; 64] {
+fn msg_signing_digest_v1(timestamp_utc: &str, message: &str) -> [u8; 64] {
     let mut hasher = Sha512::new();
-    hasher.update(MSG_SIGN_DOMAIN);
+    hasher.update(MSG_SIGN_DOMAIN_V1);
     hasher.update((timestamp_utc.len() as u64).to_le_bytes());
     hasher.update(timestamp_utc.as_bytes());
     hasher.update((message.len() as u64).to_le_bytes());
@@ -423,7 +425,28 @@ fn msg_signing_digest(timestamp_utc: &str, message: &str) -> [u8; 64] {
     arr
 }
 
-fn file_signing_digest(
+fn msg_signing_digest_v2(
+    public_key: &[u8; 32],
+    signer_label: &str,
+    timestamp_utc: &str,
+    message: &str,
+) -> [u8; 64] {
+    let mut hasher = Sha512::new();
+    hasher.update(MSG_SIGN_DOMAIN_V2);
+    hasher.update(public_key);
+    hasher.update((signer_label.len() as u64).to_le_bytes());
+    hasher.update(signer_label.as_bytes());
+    hasher.update((timestamp_utc.len() as u64).to_le_bytes());
+    hasher.update(timestamp_utc.as_bytes());
+    hasher.update((message.len() as u64).to_le_bytes());
+    hasher.update(message.as_bytes());
+    let out = hasher.finalize();
+    let mut arr = [0u8; 64];
+    arr.copy_from_slice(&out);
+    arr
+}
+
+fn file_signing_digest_v1(
     timestamp_utc: &str,
     file_size: u64,
     sha256_hex: &str,
@@ -440,7 +463,44 @@ fn file_signing_digest(
     }
 
     let mut hasher = Sha512::new();
-    hasher.update(FILE_SIGN_DOMAIN);
+    hasher.update(FILE_SIGN_DOMAIN_V1);
+    hasher.update((timestamp_utc.len() as u64).to_le_bytes());
+    hasher.update(timestamp_utc.as_bytes());
+    hasher.update(file_size.to_le_bytes());
+    hasher.update(&sha_bytes);
+    hasher.update(&b3_bytes);
+    let out = hasher.finalize();
+    let mut arr = [0u8; 64];
+    arr.copy_from_slice(&out);
+    Ok(arr)
+}
+
+fn file_signing_digest_v2(
+    public_key: &[u8; 32],
+    signer_label: &str,
+    file_name: &str,
+    timestamp_utc: &str,
+    file_size: u64,
+    sha256_hex: &str,
+    blake3_hex: &str,
+) -> Result<[u8; 64], SignError> {
+    let sha_bytes = hex::decode(sha256_hex.trim())
+        .map_err(|_| SignError::Malformed("Invalid SHA-256 hex digest".to_string()))?;
+    let b3_bytes = hex::decode(blake3_hex.trim())
+        .map_err(|_| SignError::Malformed("Invalid BLAKE3 hex digest".to_string()))?;
+    if sha_bytes.len() != 32 || b3_bytes.len() != 32 {
+        return Err(SignError::Malformed(
+            "Digests must be 32 bytes each".to_string(),
+        ));
+    }
+
+    let mut hasher = Sha512::new();
+    hasher.update(FILE_SIGN_DOMAIN_V2);
+    hasher.update(public_key);
+    hasher.update((signer_label.len() as u64).to_le_bytes());
+    hasher.update(signer_label.as_bytes());
+    hasher.update((file_name.len() as u64).to_le_bytes());
+    hasher.update(file_name.as_bytes());
     hasher.update((timestamp_utc.len() as u64).to_le_bytes());
     hasher.update(timestamp_utc.as_bytes());
     hasher.update(file_size.to_le_bytes());
@@ -464,23 +524,26 @@ impl UnlockedSigningIdentity {
         }
     }
 
-    /// Sign a UTF-8 message and format it as canonical CipherSign ASCII armor.
+    /// Sign a UTF-8 message and format it as canonical CipherSign-v2 ASCII armor
+    /// (authenticates public key, signer label, timestamp, and message body).
     pub fn sign_message(&self, message: &str) -> String {
         let normalized = message.replace("\r\n", "\n");
         let timestamp_utc = Utc::now().to_rfc3339();
-        let digest = msg_signing_digest(&timestamp_utc, &normalized);
+        let safe_label = self.label.replace(['\r', '\n'], " ").trim().to_string();
+        let digest =
+            msg_signing_digest_v2(&self.public_key, &safe_label, &timestamp_utc, &normalized);
         let signing_key = SigningKey::from_bytes(&self.seed);
         let sig = signing_key.sign(&digest);
         let sig_b64 = B64.encode(sig.to_bytes());
-        let safe_label = self.label.replace(['\r', '\n'], " ");
 
         format!(
-            "-----BEGIN CIPHERSIGN SIGNED MESSAGE-----\nVersion: CipherSign-v1\nSigner: {safe_label}\nFingerprint: {}\nPublicKey: {}\nTimestamp: {timestamp_utc}\nSignature: {sig_b64}\n\n{normalized}\n-----END CIPHERSIGN SIGNED MESSAGE-----",
+            "-----BEGIN CIPHERSIGN SIGNED MESSAGE-----\nVersion: CipherSign-v2\nSigner: {safe_label}\nFingerprint: {}\nPublicKey: {}\nTimestamp: {timestamp_utc}\nSignature: {sig_b64}\n\n{normalized}\n-----END CIPHERSIGN SIGNED MESSAGE-----",
             self.fingerprint, self.public_key_b64
         )
     }
 
-    /// Sign a file's cryptographic digests (`SHA-256` + `BLAKE3` + `size`) with strict domain separation.
+    /// Sign a file's cryptographic digests (`SHA-256` + `BLAKE3` + `size`) and metadata
+    /// (`public_key`, `signer_label`, `file_name`) with CipherSign-v2 domain separation.
     pub fn sign_file_digest(
         &self,
         file_name: &str,
@@ -489,12 +552,20 @@ impl UnlockedSigningIdentity {
         blake3_hex: &str,
     ) -> Result<DetachedFileSignature, SignError> {
         let timestamp_utc = Utc::now().to_rfc3339();
-        let digest = file_signing_digest(&timestamp_utc, file_size, sha256_hex, blake3_hex)?;
+        let digest = file_signing_digest_v2(
+            &self.public_key,
+            &self.label,
+            file_name,
+            &timestamp_utc,
+            file_size,
+            sha256_hex,
+            blake3_hex,
+        )?;
         let signing_key = SigningKey::from_bytes(&self.seed);
         let sig = signing_key.sign(&digest);
 
         Ok(DetachedFileSignature {
-            version: 1,
+            version: 2,
             algorithm: "Ed25519+SHA512+SHA256+BLAKE3".to_string(),
             signer_label: self.label.clone(),
             public_key_b64: self.public_key_b64.clone(),
@@ -509,7 +580,7 @@ impl UnlockedSigningIdentity {
     }
 }
 
-/// Verify a canonical CipherSign armored message block using strict Ed25519 verification.
+/// Verify a canonical CipherSign armored message block (`v2` or legacy `v1`) using strict Ed25519 verification.
 pub fn verify_signed_message(
     armored: &str,
     expected_pubkey_b64: Option<&str>,
@@ -552,7 +623,7 @@ pub fn verify_signed_message(
         }
     }
 
-    if version != "CipherSign-v1"
+    if (version != "CipherSign-v1" && version != "CipherSign-v2")
         || public_key_b64.is_empty()
         || sig_b64.is_empty()
         || timestamp_utc.is_empty()
@@ -610,7 +681,11 @@ pub fn verify_signed_message(
     let verifying_key = VerifyingKey::from_bytes(&pub_bytes)
         .map_err(|_| SignError::Malformed("Invalid Ed25519 public key point".to_string()))?;
     let signature = Signature::from_bytes(&sig_bytes);
-    let digest = msg_signing_digest(&timestamp_utc, body);
+    let digest = if version == "CipherSign-v2" {
+        msg_signing_digest_v2(&pub_bytes, &signer_label, &timestamp_utc, body)
+    } else {
+        msg_signing_digest_v1(&timestamp_utc, body)
+    };
 
     let ok = verifying_key.verify_strict(&digest, &signature).is_ok();
     Ok(VerifyMessageResult {
@@ -621,14 +696,20 @@ pub fn verify_signed_message(
         timestamp_utc,
         message: body.to_string(),
         reason: if ok {
-            "Valid Ed25519 signature — message is authentic and untampered.".to_string()
+            if version == "CipherSign-v2" {
+                "Valid CipherSign-v2 Ed25519 signature — message and signer metadata are authentic."
+                    .to_string()
+            } else {
+                "Valid legacy CipherSign-v1 Ed25519 signature (note: v1 does not authenticate the Signer label header)."
+                    .to_string()
+            }
         } else {
             "INVALID SIGNATURE — message or header was altered!".to_string()
         },
     })
 }
 
-/// Verify a detached `.csig` file signature against actual file digests & size.
+/// Verify a detached `.csig` file signature (`v2` or legacy `v1`) against actual file digests & size.
 pub fn verify_file_signature(
     sig: &DetachedFileSignature,
     actual_size: u64,
@@ -636,7 +717,7 @@ pub fn verify_file_signature(
     actual_blake3_hex: &str,
     expected_pubkey_b64: Option<&str>,
 ) -> Result<VerifyFileResult, SignError> {
-    if sig.version != 1 {
+    if sig.version != 1 && sig.version != 2 {
         return Err(SignError::Malformed(
             "Unsupported detached signature version".to_string(),
         ));
@@ -698,12 +779,24 @@ pub fn verify_file_signature(
     let signature = Signature::from_bytes(&sig_bytes);
 
     // First verify the cryptographic signature over the signed file claims
-    let digest = file_signing_digest(
-        &sig.timestamp_utc,
-        sig.file_size,
-        &sig.sha256_hex,
-        &sig.blake3_hex,
-    )?;
+    let digest = if sig.version == 2 {
+        file_signing_digest_v2(
+            &pub_bytes,
+            &sig.signer_label,
+            &sig.file_name,
+            &sig.timestamp_utc,
+            sig.file_size,
+            &sig.sha256_hex,
+            &sig.blake3_hex,
+        )?
+    } else {
+        file_signing_digest_v1(
+            &sig.timestamp_utc,
+            sig.file_size,
+            &sig.sha256_hex,
+            &sig.blake3_hex,
+        )?
+    };
     if verifying_key.verify_strict(&digest, &signature).is_err() {
         return Ok(VerifyFileResult {
             valid: false,
@@ -745,7 +838,13 @@ pub fn verify_file_signature(
         sha256_hex: actual_sha256_hex.to_lowercase(),
         blake3_hex: actual_blake3_hex.to_lowercase(),
         reason: if ok {
-            "Valid Ed25519 signature — file size, SHA-256, and BLAKE3 match 100%.".to_string()
+            if sig.version == 2 {
+                "Valid CipherSign-v2 Ed25519 signature — file digests and metadata match 100%."
+                    .to_string()
+            } else {
+                "Valid legacy CipherSign-v1 Ed25519 signature — file size, SHA-256, and BLAKE3 match 100%."
+                    .to_string()
+            }
         } else {
             "FILE TAMPERED — file content does NOT match the signed SHA-256 / BLAKE3 digests!"
                 .to_string()
@@ -979,5 +1078,49 @@ mod tests {
         assert!(m_ok.matched);
         let m_bad = verify_checksum_manifest(&manifest, "artifact.bin", &fake_sha);
         assert!(!m_bad.matched);
+    }
+
+    #[test]
+    fn ciphersign_v2_authenticates_metadata_and_enforces_12_char_passphrase() {
+        // Passphrases under 12 characters must be rejected
+        assert!(matches!(
+            create_identity("Short", "12345678901", KdfProfile::Mobile),
+            Err(SignError::WeakPassphrase)
+        ));
+
+        let (_, id) =
+            create_identity("Alice Real", "StrongPassphrase12!", KdfProfile::Mobile).unwrap();
+        let armored = id.sign_message("Authenticated v2 payload");
+        assert!(armored.contains("Version: CipherSign-v2"));
+        assert!(verify_signed_message(&armored, None).unwrap().valid);
+
+        // Spoofing the Signer header in v2 MUST invalidate the signature
+        let spoofed_signer = armored.replace("Signer: Alice Real", "Signer: CEO Imposter");
+        assert!(
+            !verify_signed_message(&spoofed_signer, None).unwrap().valid,
+            "v2 must reject tampered Signer label"
+        );
+
+        // Spoofing file_name in a v2 detached file signature MUST invalidate it
+        let report = hash_reader(Cursor::new(b"v2-file-bytes")).unwrap();
+        let mut sig = id
+            .sign_file_digest(
+                "invoice.pdf",
+                report.file_size,
+                &report.sha256_hex,
+                &report.blake3_hex,
+            )
+            .unwrap();
+        assert_eq!(sig.version, 2);
+        sig.file_name = "malware.exe".to_string();
+        let res = verify_file_signature(
+            &sig,
+            report.file_size,
+            &report.sha256_hex,
+            &report.blake3_hex,
+            None,
+        )
+        .unwrap();
+        assert!(!res.valid, "v2 must reject tampered file_name");
     }
 }

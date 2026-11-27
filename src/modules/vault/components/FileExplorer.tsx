@@ -824,7 +824,15 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 />
               ) : preview.payload.mime === "text/plain" ? (
                 <pre className="whitespace-pre-wrap font-mono text-xs">
-                  {atob(preview.payload.base64)}
+                  {(() => {
+                    try {
+                      const raw = atob(preview.payload.base64);
+                      const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+                      return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+                    } catch {
+                      return "[Unable to decode text preview safely]";
+                    }
+                  })()}
                 </pre>
               ) : (
                 <p className="text-sm text-muted-foreground">

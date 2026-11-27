@@ -14,11 +14,66 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use cvz_core::{EntryKind, Vault, VaultEntry};
+use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
+use zeroize::Zeroizing;
 
 const MAX_PUT_BYTES: usize = 256 * 1024 * 1024;
+const MAX_HEADERS_COUNT: usize = 64;
+const MAX_HEADERS_BYTES: usize = 16 * 1024;
+const READ_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn generate_session_token() -> String {
+    let mut raw = Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(raw.as_mut());
+    hex::encode(raw.as_ref())
+}
+
+fn is_allowed_loopback_host(host_header: Option<&str>, port: u16) -> bool {
+    let Some(raw) = host_header else {
+        // HTTP/1.1 requires Host; reject missing Host to defeat DNS rebinding / confused clients.
+        return false;
+    };
+    let h = raw.trim().to_ascii_lowercase();
+    let expected_colon = format!("127.0.0.1:{port}");
+    let expected_at = format!("127.0.0.1@{port}");
+    h == expected_colon || h == expected_at || h == "127.0.0.1"
+}
+
+fn ct_eq_str(a: &str, b: &str) -> bool {
+    a.len() == b.len() && bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+}
+
+/// Extract `(active_prefix, relative_vault_path)` only when the path token matches
+/// `expected_token` in constant time.
+fn match_webdav_token_prefix<'a>(
+    path_only: &'a str,
+    expected_token: &str,
+) -> Option<(String, &'a str)> {
+    let (base, after_base) = if let Some(rest) = path_only.strip_prefix("/DavWWWRoot/") {
+        ("/DavWWWRoot", rest)
+    } else {
+        let rest = path_only.strip_prefix('/')?;
+        ("", rest)
+    };
+    let (candidate, remainder) = match after_base.find('/') {
+        Some(idx) => (&after_base[..idx], &after_base[idx..]),
+        None => (after_base, ""),
+    };
+    if ct_eq_str(candidate, expected_token) {
+        let prefix = if base.is_empty() {
+            format!("/{expected_token}")
+        } else {
+            format!("{base}/{expected_token}")
+        };
+        Some((prefix, remainder))
+    } else {
+        None
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MountInfo {
@@ -56,7 +111,7 @@ pub async fn start_mount(
         .await
         .map_err(|e| format!("failed to bind loopback WebDAV server: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-    let token = uuid::Uuid::new_v4().simple().to_string();
+    let token = generate_session_token();
     let url = format!("http://127.0.0.1:{port}/{token}/");
 
     let shutdown = Arc::new(AtomicBool::new(false));
@@ -71,7 +126,7 @@ pub async fn start_mount(
                     let conn_vault = srv_vault.clone();
                     let conn_token = srv_token.clone();
                     tauri::async_runtime::spawn(async move {
-                        let _ = handle_connection(stream, conn_vault, conn_token).await;
+                        let _ = handle_connection(stream, conn_vault, conn_token, port).await;
                     });
                 }
                 Ok(Err(_)) | Err(_) => continue,
@@ -97,10 +152,16 @@ async fn handle_connection(
     stream: TcpStream,
     vault: Arc<RwLock<Vault>>,
     token: String,
+    port: u16,
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
     let mut request_line = String::new();
-    if reader.read_line(&mut request_line).await? == 0 {
+    let req_n = match tokio::time::timeout(READ_TIMEOUT, reader.read_line(&mut request_line)).await
+    {
+        Ok(res) => res?,
+        Err(_) => return Ok(()),
+    };
+    if req_n == 0 || request_line.len() > MAX_HEADERS_BYTES {
         return Ok(());
     }
     let parts: Vec<&str> = request_line.split_whitespace().collect();
@@ -111,15 +172,32 @@ async fn handle_connection(
     let raw_target = parts[1].to_string();
 
     let mut headers = HashMap::<String, String>::new();
+    let mut header_bytes = request_line.len();
     loop {
         let mut line = String::new();
-        let n = reader.read_line(&mut line).await?;
+        let n = match tokio::time::timeout(READ_TIMEOUT, reader.read_line(&mut line)).await {
+            Ok(res) => res?,
+            Err(_) => return Ok(()),
+        };
         if n == 0 || line == "\r\n" || line == "\n" {
             break;
+        }
+        header_bytes = header_bytes.saturating_add(n);
+        if headers.len() >= MAX_HEADERS_COUNT || header_bytes > MAX_HEADERS_BYTES {
+            let mut stream = reader.into_inner();
+            write_response(&mut stream, "431 Request Header Fields Too Large", &[], &[]).await?;
+            return Ok(());
         }
         if let Some((k, v)) = line.split_once(':') {
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
         }
+    }
+
+    // Strict Host header validation to prevent DNS rebinding from browser tabs
+    if !is_allowed_loopback_host(headers.get("host").map(|s| s.as_str()), port) {
+        let mut stream = reader.into_inner();
+        write_response(&mut stream, "403 Forbidden", &[], b"Forbidden Host").await?;
+        return Ok(());
     }
 
     let content_len: usize = headers
@@ -127,7 +205,7 @@ async fn handle_connection(
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
 
-    let mut body = Vec::new();
+    let mut body = Zeroizing::new(Vec::new());
     if content_len > 0 {
         if content_len > MAX_PUT_BYTES {
             let mut stream = reader.into_inner();
@@ -135,39 +213,40 @@ async fn handle_connection(
             return Ok(());
         }
         body.resize(content_len, 0);
-        reader.read_exact(&mut body).await?;
+        match tokio::time::timeout(Duration::from_secs(60), reader.read_exact(&mut body)).await {
+            Ok(res) => res?,
+            Err(_) => return Ok(()),
+        };
     }
 
     let mut stream = reader.into_inner();
     let prefix = format!("/{token}");
-    let dav_prefix = format!("/DavWWWRoot/{token}");
     let path_only = raw_target.split('?').next().unwrap_or(&raw_target);
-    let (active_prefix, rel_raw) = if let Some(r) = path_only.strip_prefix(&dav_prefix) {
-        (dav_prefix.as_str(), r)
-    } else if let Some(r) = path_only.strip_prefix(&prefix) {
-        (prefix.as_str(), r)
-    } else if method == "OPTIONS"
-        && (path_only == "/" || path_only == "/DavWWWRoot" || path_only == "/DavWWWRoot/")
-    {
-        write_response(
-            &mut stream,
-            "200 OK",
-            &[
-                ("DAV", "1, 2"),
-                ("MS-Author-Via", "DAV"),
-                (
-                    "Allow",
-                    "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, MOVE, PROPFIND, LOCK, UNLOCK",
-                ),
-            ],
-            &[],
-        )
-        .await?;
-        return Ok(());
-    } else {
-        write_response(&mut stream, "404 Not Found", &[], b"Not Found").await?;
-        return Ok(());
-    };
+    let (active_prefix, rel_raw) =
+        if let Some((matched, rem)) = match_webdav_token_prefix(path_only, &token) {
+            (matched, rem)
+        } else if method == "OPTIONS"
+            && (path_only == "/" || path_only == "/DavWWWRoot" || path_only == "/DavWWWRoot/")
+        {
+            write_response(
+                &mut stream,
+                "200 OK",
+                &[
+                    ("DAV", "1, 2"),
+                    ("MS-Author-Via", "DAV"),
+                    (
+                        "Allow",
+                        "OPTIONS, GET, HEAD, PUT, DELETE, MKCOL, MOVE, PROPFIND, LOCK, UNLOCK",
+                    ),
+                ],
+                &[],
+            )
+            .await?;
+            return Ok(());
+        } else {
+            write_response(&mut stream, "404 Not Found", &[], b"Not Found").await?;
+            return Ok(());
+        };
     let vault_path = decode_webdav_path(rel_raw);
 
     match method.as_str() {
@@ -234,11 +313,14 @@ async fn handle_connection(
                     return Err("not a file".to_string());
                 }
                 if is_head {
-                    return Ok((stat.size, Vec::new()));
+                    return Ok((stat.size, Zeroizing::new(Vec::new())));
                 }
-                let mut out = Vec::with_capacity(stat.size as usize);
+                if stat.size > MAX_PUT_BYTES as u64 {
+                    return Err("payload_too_large".to_string());
+                }
+                let mut out = Zeroizing::new(Vec::with_capacity(stat.size as usize));
                 guard
-                    .read_file_to_writer(&vp, &mut out)
+                    .read_file_to_writer(&vp, &mut *out)
                     .map_err(|e| e.to_string())?;
                 Ok((out.len() as u64, out))
             })
@@ -267,6 +349,9 @@ async fn handle_connection(
                         .await?;
                     }
                 }
+                Ok(Err(ref e)) if e == "payload_too_large" => {
+                    write_response(&mut stream, "413 Payload Too Large", &[], &[]).await?;
+                }
                 _ => {
                     write_response(&mut stream, "404 Not Found", &[], &[]).await?;
                 }
@@ -277,7 +362,7 @@ async fn handle_connection(
             let vp = vault_path.clone();
             let res = tauri::async_runtime::spawn_blocking(move || {
                 let guard = v_clone.read().map_err(|_| "lock poisoned".to_string())?;
-                let mut cursor = Cursor::new(body);
+                let mut cursor = Cursor::new(body.as_slice());
                 guard
                     .write_file_from_reader(&vp, &mut cursor)
                     .map_err(|e| e.to_string())
@@ -332,7 +417,7 @@ async fn handle_connection(
         "MOVE" => {
             let dest_hdr = headers.get("destination").cloned().unwrap_or_default();
             let dest_path_raw = dest_hdr
-                .find(active_prefix)
+                .find(active_prefix.as_str())
                 .map(|idx| &dest_hdr[idx + active_prefix.len()..])
                 .unwrap_or("");
             let dst_vault_path = decode_webdav_path(dest_path_raw);
@@ -648,5 +733,49 @@ pub fn reveal_mount_point(mount_point: &str) -> Result<(), String> {
     {
         let _ = mount_point;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webdav_session_token_is_256_bit_hex() {
+        let t1 = generate_session_token();
+        let t2 = generate_session_token();
+        assert_eq!(t1.len(), 64);
+        assert!(t1.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(t1, t2);
+    }
+
+    #[test]
+    fn webdav_host_validation_blocks_dns_rebinding() {
+        assert!(is_allowed_loopback_host(Some("127.0.0.1:49152"), 49152));
+        assert!(is_allowed_loopback_host(Some("127.0.0.1@49152"), 49152));
+        assert!(is_allowed_loopback_host(Some("127.0.0.1"), 49152));
+        assert!(!is_allowed_loopback_host(None, 49152));
+        assert!(!is_allowed_loopback_host(
+            Some("evil.attacker.com:49152"),
+            49152
+        ));
+        assert!(!is_allowed_loopback_host(Some("localhost:49152"), 49152));
+        assert!(!is_allowed_loopback_host(Some("127.0.0.1:9999"), 49152));
+    }
+
+    #[test]
+    fn webdav_constant_time_token_prefix_matching() {
+        let tok = generate_session_token();
+        let path = format!("/{tok}/docs/readme.txt");
+        let (pref, rem) = match_webdav_token_prefix(&path, &tok).expect("valid token");
+        assert_eq!(pref, format!("/{tok}"));
+        assert_eq!(rem, "/docs/readme.txt");
+
+        let dav_path = format!("/DavWWWRoot/{tok}/notes.md");
+        let (dpref, drem) = match_webdav_token_prefix(&dav_path, &tok).expect("valid dav token");
+        assert_eq!(dpref, format!("/DavWWWRoot/{tok}"));
+        assert_eq!(drem, "/notes.md");
+
+        assert!(match_webdav_token_prefix("/wrongtoken/docs/readme.txt", &tok).is_none());
     }
 }

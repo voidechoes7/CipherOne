@@ -44,6 +44,53 @@ struct SetAppIconResponse {
     applied: bool,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+struct StoreBiometricKeyRequest {
+    account: String,
+    key_b64: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct StoreBiometricKeyResponse {
+    stored: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+struct LoadBiometricKeyRequest {
+    account: String,
+    reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+struct LoadBiometricKeyResponse {
+    key_b64: String,
+}
+
+#[derive(Debug, Serialize)]
+#[allow(dead_code)]
+struct DeleteBiometricKeyRequest {
+    account: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct DeleteBiometricKeyResponse {
+    deleted: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+struct CleanupResponse {
+    cleaned: bool,
+}
+
 pub struct IosFolder<R: Runtime> {
     #[cfg(target_os = "ios")]
     handle: PluginHandle<R>,
@@ -91,6 +138,68 @@ impl<R: Runtime> IosFolder<R> {
 
     #[cfg(not(target_os = "ios"))]
     pub fn set_app_icon(&self, _icon_name: Option<String>) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn store_biometric_key(&self, account: String, key_b64: String) -> Result<bool, String> {
+        let res: StoreBiometricKeyResponse = self
+            .handle
+            .run_mobile_plugin(
+                "storeBiometricKey",
+                StoreBiometricKeyRequest { account, key_b64 },
+            )
+            .map_err(|e| format!("iOS Keychain biometric key store failed: {e}"))?;
+        Ok(res.stored)
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    pub fn store_biometric_key(&self, _account: String, _key_b64: String) -> Result<bool, String> {
+        Err("iOS Keychain biometric key storage is only available on iOS".to_string())
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn load_biometric_key(&self, account: String, reason: String) -> Result<String, String> {
+        let res: LoadBiometricKeyResponse = self
+            .handle
+            .run_mobile_plugin(
+                "loadBiometricKey",
+                LoadBiometricKeyRequest { account, reason },
+            )
+            .map_err(|e| format!("iOS Keychain biometric unlock failed: {e}"))?;
+        Ok(res.key_b64)
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    pub fn load_biometric_key(&self, _account: String, _reason: String) -> Result<String, String> {
+        Err("iOS Keychain biometric unlock is only available on iOS".to_string())
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn delete_biometric_key(&self, account: String) -> Result<bool, String> {
+        let res: DeleteBiometricKeyResponse = self
+            .handle
+            .run_mobile_plugin("deleteBiometricKey", DeleteBiometricKeyRequest { account })
+            .map_err(|e| format!("iOS Keychain delete failed: {e}"))?;
+        Ok(res.deleted)
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    pub fn delete_biometric_key(&self, _account: String) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn cleanup_picked_files(&self) -> Result<bool, String> {
+        let res: CleanupResponse = self
+            .handle
+            .run_mobile_plugin("cleanupPickedFiles", ())
+            .map_err(|e| format!("iOS temp cleanup failed: {e}"))?;
+        Ok(res.cleaned)
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    pub fn cleanup_picked_files(&self) -> Result<bool, String> {
         Ok(false)
     }
 }

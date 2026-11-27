@@ -61,12 +61,16 @@ pub async fn genx_derive_vault_password(config: VaultConfig) -> Result<VaultResu
     .map_err(|e| format!("Error de hilo interno: {e}"))?
 }
 
+use zeroize::Zeroizing;
+
 #[tauri::command]
 pub fn genx_compute_master_fingerprint(master_password: String) -> MasterFingerprint {
+    let master_password = Zeroizing::new(master_password);
     compute_master_fingerprint(&master_password)
 }
 
 #[tauri::command]
 pub fn genx_analyze_secret(secret: String) -> SecurityAnalysis {
+    let secret = Zeroizing::new(secret);
     analyze_custom_secret(&secret)
 }

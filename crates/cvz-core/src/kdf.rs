@@ -6,7 +6,12 @@ use crate::error::{Result, VaultError};
 use crate::secret::Key32;
 
 pub const MIN_MEMORY_KIB: u32 = 65_536;
+#[cfg(any(target_os = "ios", target_os = "android"))]
+pub const MAX_MEMORY_KIB: u32 = 524_288; // 512 MiB anti-OOM ceiling on mobile
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub const MAX_MEMORY_KIB: u32 = 1_048_576; // 1 GiB anti-DoS ceiling on desktop
 pub const MIN_TIME_COST: u32 = 2;
+pub const MAX_TIME_COST: u32 = 32;
 pub const MIN_PARALLELISM: u32 = 1;
 pub const MAX_PARALLELISM: u32 = 16;
 pub const MIN_PASSWORD_CHARS: usize = 12;
@@ -51,7 +56,9 @@ impl Argon2Params {
 
     pub fn validate(&self) -> Result<()> {
         if self.m_cost < MIN_MEMORY_KIB
+            || self.m_cost > MAX_MEMORY_KIB
             || self.t_cost < MIN_TIME_COST
+            || self.t_cost > MAX_TIME_COST
             || self.p_cost < MIN_PARALLELISM
             || self.p_cost > MAX_PARALLELISM
         {
@@ -217,5 +224,32 @@ mod tests {
         // Reject weak m_cost below CVZ floor
         let weak = h1.replace("m=65536", "m=1024");
         assert!(!verify_access_gate_hash("owner-secret-phrase-2026", &weak));
+    }
+
+    #[test]
+    fn argon2_params_reject_dos_upper_bounds() {
+        // Excessively high memory cost must be rejected before allocating
+        let oom = Argon2Params {
+            m_cost: MAX_MEMORY_KIB + 1,
+            t_cost: 3,
+            p_cost: 1,
+        };
+        assert!(matches!(oom.validate(), Err(VaultError::WeakKdfParams)));
+
+        // Excessively high iteration count must be rejected before spinning CPU
+        let cpu_dos = Argon2Params {
+            m_cost: MIN_MEMORY_KIB,
+            t_cost: MAX_TIME_COST + 1,
+            p_cost: 1,
+        };
+        assert!(matches!(cpu_dos.validate(), Err(VaultError::WeakKdfParams)));
+
+        // Valid ceiling passes
+        let max_ok = Argon2Params {
+            m_cost: MAX_MEMORY_KIB,
+            t_cost: MAX_TIME_COST,
+            p_cost: MAX_PARALLELISM,
+        };
+        assert!(max_ok.validate().is_ok());
     }
 }

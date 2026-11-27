@@ -337,25 +337,6 @@ fn keystore_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-#[cfg(target_os = "ios")]
-fn load_or_create_device_secret(app: &AppHandle) -> Result<Zeroizing<[u8; 32]>, String> {
-    let key_path = keystore_dir(app)?.join("device.key");
-    reject_symlink(&key_path)?;
-    if key_path.exists() {
-        let raw = Zeroizing::new(
-            fs::read(&key_path).map_err(|e| format!("Failed to read device key: {e}"))?,
-        );
-        if raw.len() == 32 {
-            let mut arr = Zeroizing::new([0u8; 32]);
-            arr.copy_from_slice(raw.as_slice());
-            return Ok(arr);
-        }
-    }
-    let fresh = Zeroizing::new(random_bytes::<32>());
-    atomic_write_file(&key_path, fresh.as_slice()).map_err(|e| e.to_string())?;
-    Ok(fresh)
-}
-
 fn biometric_slot_path(app: &AppHandle, canonical_path: &str) -> Result<PathBuf, String> {
     let id = vault_slot_id(canonical_path);
     Ok(keystore_dir(app)?.join(format!("{id}.bio")))
@@ -386,6 +367,18 @@ fn wipe_biometric_slot(app: &AppHandle, canonical_path: &str) -> bool {
     }
     if let Ok(key_path) = biometric_hw_key_path(app, canonical_path) {
         removed |= secure_delete_file(&key_path);
+    }
+    #[cfg(target_os = "ios")]
+    {
+        use tauri_plugin_ios_folder::IosFolderExt;
+        let vault_id = vault_slot_id(canonical_path);
+        if app
+            .ios_folder()
+            .delete_biometric_key(vault_id)
+            .unwrap_or(false)
+        {
+            removed = true;
+        }
     }
     removed
 }
@@ -457,14 +450,8 @@ fn save_app_config(app: &AppHandle, cfg: &AppConfig) {
     let Ok(path) = app_config_file(app) else {
         return;
     };
-    if let Ok(json) = serde_json::to_string_pretty(cfg) {
-        if fs::write(&path, json).is_ok() {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-            }
-        }
+    if let Ok(json) = serde_json::to_vec_pretty(cfg) {
+        let _ = atomic_write_file(&path, &json);
     }
 }
 
@@ -3005,24 +2992,12 @@ pub fn pass_enable_biometric_unlock(
 
     #[cfg(target_os = "ios")]
     {
+        use base64::engine::general_purpose::STANDARD as B64;
+        use base64::Engine;
         use tauri_plugin_biometric::{AuthOptions, BiometricExt};
-        app.biometric()
-            .authenticate(
-                "Confirm biometrics to bind your vault Master Key".to_string(),
-                AuthOptions {
-                    allow_device_credential: false,
-                    cancel_title: Some("Cancel".to_string()),
-                    fallback_title: Some("Use Master Password".to_string()),
-                    title: Some("Enable Biometric Vault Unlock".to_string()),
-                    subtitle: Some("Seal KDBX 4 credentials with ChaCha20-Poly1305".to_string()),
-                    confirmation_required: Some(true),
-                    data_to_encrypt: None,
-                    data_to_decrypt: None,
-                },
-            )
-            .map_err(|e| format!("Biometric verification failed: {e}"))?;
+        use tauri_plugin_ios_folder::IosFolderExt;
 
-        let (canonical, bio_creds) = {
+        let (expected_sid, canonical, bio_creds) = {
             let mut sess_guard = state.session.lock().map_err(|e| e.to_string())?;
             let sess = sess_guard
                 .as_mut()
@@ -3033,16 +3008,57 @@ pub fn pass_enable_biometric_unlock(
                 master_password: sess.credentials.password.clone(),
                 keyfile_path: sess.keyfile_path.clone(),
             };
-            (canonical, bio_creds)
+            (sess.session_id, canonical, bio_creds)
         };
 
-        let device_secret = load_or_create_device_secret(&app)?;
+        app.biometric()
+            .authenticate(
+                "Confirm Face ID / Touch ID to bind your vault key in iOS Keychain".to_string(),
+                AuthOptions {
+                    allow_device_credential: false,
+                    cancel_title: Some("Cancel".to_string()),
+                    fallback_title: Some("Use Master Password".to_string()),
+                    title: Some("Enable Hardware Biometric Unlock".to_string()),
+                    subtitle: Some(
+                        "iOS Keychain (biometryCurrentSet) + ChaCha20-Poly1305".to_string(),
+                    ),
+                    confirmation_required: Some(true),
+                    data_to_encrypt: None,
+                    data_to_decrypt: None,
+                },
+            )
+            .map_err(|e| format!("Biometric verification failed: {e}"))?;
+
+        {
+            let sess_guard = state.session.lock().map_err(|e| e.to_string())?;
+            if sess_guard
+                .as_ref()
+                .is_none_or(|s| s.session_id != expected_sid)
+            {
+                return Err("Vault was locked during biometric enrollment".to_string());
+            }
+        }
+
+        // Generate a fresh per-vault 256-bit wrapping key and store it exclusively in
+        // iOS Keychain with kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly + biometryCurrentSet.
+        let slot_key = Zeroizing::new(random_bytes::<32>());
+        let slot_key_b64 = Zeroizing::new(B64.encode(slot_key.as_slice()));
         let vault_id = vault_slot_id(&canonical);
-        let sealed = seal_biometric_slot(&bio_creds, &device_secret, &vault_id)
-            .map_err(|e| e.to_string())?;
+
+        app.ios_folder()
+            .store_biometric_key(vault_id.clone(), slot_key_b64.to_string())?;
+
+        let sealed =
+            seal_biometric_slot(&bio_creds, &slot_key, &vault_id).map_err(|e| e.to_string())?;
         let slot_path = biometric_slot_path(&app, &canonical)?;
         reject_symlink(&slot_path)?;
         atomic_write_file(&slot_path, &sealed).map_err(|e| e.to_string())?;
+
+        // Securely wipe any legacy plaintext device.key from prior versions
+        if let Ok(ks) = keystore_dir(&app) {
+            let legacy = ks.join("device.key");
+            secure_delete_file(&legacy);
+        }
         Ok(true)
     }
 }
@@ -3079,6 +3095,7 @@ pub async fn pass_unlock_vault_biometric(
 
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
+        #[cfg(target_os = "android")]
         use tauri_plugin_biometric::{AuthOptions, BiometricExt};
 
         let _unlock_guard = UnlockAttemptGuard::acquire(&state.unlock_in_progress)?;
@@ -3143,22 +3160,25 @@ pub async fn pass_unlock_vault_biometric(
 
         #[cfg(target_os = "ios")]
         let slot_key: Zeroizing<[u8; 32]> = {
-            app.biometric()
-                .authenticate(
-                    "Authenticate to decrypt your CipherPass KDBX 4 vault".to_string(),
-                    AuthOptions {
-                        allow_device_credential: false,
-                        cancel_title: Some("Cancel".to_string()),
-                        fallback_title: Some("Use Master Password".to_string()),
-                        title: Some("CipherPass Biometric Unlock".to_string()),
-                        subtitle: Some("Decrypt bound KDBX 4 Master Key".to_string()),
-                        confirmation_required: Some(true),
-                        data_to_encrypt: None,
-                        data_to_decrypt: None,
-                    },
-                )
-                .map_err(|e| format!("Biometric authentication failed: {e}"))?;
-            load_or_create_device_secret(&app)?
+            use base64::engine::general_purpose::STANDARD as B64;
+            use base64::Engine;
+            use tauri_plugin_ios_folder::IosFolderExt;
+
+            // Hardware-enforced Face ID / Touch ID inside iOS Keychain (biometryCurrentSet).
+            let key_b64 = Zeroizing::new(app.ios_folder().load_biometric_key(
+                vault_id.clone(),
+                "Authenticate with Face ID to decrypt your CipherPass KDBX 4 vault".to_string(),
+            )?);
+            let decoded = Zeroizing::new(
+                B64.decode(key_b64.trim())
+                    .map_err(|_| "Corrupted Keychain biometric key".to_string())?,
+            );
+            if decoded.len() != 32 {
+                return Err("Invalid Keychain biometric key length".to_string());
+            }
+            let mut key = Zeroizing::new([0u8; 32]);
+            key.copy_from_slice(decoded.as_slice());
+            key
         };
 
         let slot_bytes =

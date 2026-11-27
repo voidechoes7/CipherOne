@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::fmt;
 use std::fmt::Write as _;
 
 use chrono::Utc;
@@ -7,11 +8,21 @@ use qrcode::{Color, QrCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
+use zeroize::Zeroize;
+
+pub const MAX_TITLE_CHARS: usize = 120;
+pub const MAX_OWNER_CHARS: usize = 120;
+pub const MAX_VAULT_NAME_CHARS: usize = 120;
+pub const MAX_VAULT_LOCATION_CHARS: usize = 300;
+pub const MAX_RECOVERY_KEY_CHARS: usize = 512;
+pub const MAX_EMERGENCY_NOTES_CHARS: usize = 2_000;
 
 #[derive(Debug, Error)]
 pub enum KitError {
     #[error("Recovery kit title cannot be empty")]
     EmptyTitle,
+    #[error("Field `{field}` exceeds maximum allowed length of {max} characters")]
+    InputTooLong { field: &'static str, max: usize },
     #[error("QR payload is too large to encode safely (max 900 bytes)")]
     QrPayloadTooLarge,
     #[error("Failed to generate QR matrix: {0}")]
@@ -35,7 +46,7 @@ impl PaperSize {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct RecoveryKitRequest {
     pub title: String,
     pub owner_label: String,
@@ -48,6 +59,31 @@ pub struct RecoveryKitRequest {
     pub include_master_password_box: bool,
     pub include_custody_tracker: bool,
     pub emergency_notes: String,
+}
+
+impl fmt::Debug for RecoveryKitRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RecoveryKitRequest")
+            .field("title", &self.title)
+            .field("owner_label", &self.owner_label)
+            .field("paper_size", &self.paper_size)
+            .field("vault_name", &self.vault_name)
+            .field("recovery_key", &"[REDACTED]")
+            .field("include_bip39_grid", &self.include_bip39_grid)
+            .field(
+                "include_master_password_box",
+                &self.include_master_password_box,
+            )
+            .field("include_custody_tracker", &self.include_custody_tracker)
+            .finish()
+    }
+}
+
+impl Drop for RecoveryKitRequest {
+    fn drop(&mut self) {
+        self.recovery_key.zeroize();
+        self.emergency_notes.zeroize();
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -223,6 +259,42 @@ pub fn generate_recovery_kit_pdf(
     let title = req.title.trim();
     if title.is_empty() {
         return Err(KitError::EmptyTitle);
+    }
+    if title.chars().count() > MAX_TITLE_CHARS {
+        return Err(KitError::InputTooLong {
+            field: "title",
+            max: MAX_TITLE_CHARS,
+        });
+    }
+    if req.owner_label.chars().count() > MAX_OWNER_CHARS {
+        return Err(KitError::InputTooLong {
+            field: "owner_label",
+            max: MAX_OWNER_CHARS,
+        });
+    }
+    if req.vault_name.chars().count() > MAX_VAULT_NAME_CHARS {
+        return Err(KitError::InputTooLong {
+            field: "vault_name",
+            max: MAX_VAULT_NAME_CHARS,
+        });
+    }
+    if req.vault_location.chars().count() > MAX_VAULT_LOCATION_CHARS {
+        return Err(KitError::InputTooLong {
+            field: "vault_location",
+            max: MAX_VAULT_LOCATION_CHARS,
+        });
+    }
+    if req.recovery_key.chars().count() > MAX_RECOVERY_KEY_CHARS {
+        return Err(KitError::InputTooLong {
+            field: "recovery_key",
+            max: MAX_RECOVERY_KEY_CHARS,
+        });
+    }
+    if req.emergency_notes.chars().count() > MAX_EMERGENCY_NOTES_CHARS {
+        return Err(KitError::InputTooLong {
+            field: "emergency_notes",
+            max: MAX_EMERGENCY_NOTES_CHARS,
+        });
     }
 
     let (page_w, page_h) = req.paper_size.dimensions_pt();
@@ -693,6 +765,7 @@ pub fn generate_recovery_kit_pdf(
     );
 
     let pdf_bytes = assemble_pdf_14(page_w, page_h, s.as_bytes());
+    s.zeroize();
     let meta = GeneratedKitMeta {
         document_id: doc_id,
         generated_utc,
@@ -801,26 +874,50 @@ mod tests {
     }
 
     #[test]
-    fn rejects_empty_title_and_oversized_qr() {
+    fn rejects_empty_title_oversized_fields_and_redacts_debug() {
         let mut req = RecoveryKitRequest {
             title: "   ".to_string(),
             owner_label: String::new(),
             paper_size: PaperSize::Letter,
             vault_name: String::new(),
             vault_location: String::new(),
-            recovery_key: String::new(),
+            recovery_key: "SUPER-SECRET-RECOVERY-KEY-9999".to_string(),
             public_key_or_fingerprint: String::new(),
             include_bip39_grid: false,
             include_master_password_box: false,
             include_custody_tracker: false,
             emergency_notes: String::new(),
         };
+
+        // Debug must redact recovery_key
+        let dbg = format!("{req:?}");
+        assert!(dbg.contains("[REDACTED]"));
+        assert!(!dbg.contains("SUPER-SECRET-RECOVERY-KEY-9999"));
+
         assert!(matches!(
             generate_recovery_kit_pdf(&req),
             Err(KitError::EmptyTitle)
         ));
 
+        // Oversized title rejected
+        req.title = "T".repeat(MAX_TITLE_CHARS + 1);
+        assert!(matches!(
+            generate_recovery_kit_pdf(&req),
+            Err(KitError::InputTooLong { field: "title", .. })
+        ));
+
+        // Oversized emergency_notes rejected
         req.title = "Valid Title".to_string();
+        req.emergency_notes = "N".repeat(MAX_EMERGENCY_NOTES_CHARS + 1);
+        assert!(matches!(
+            generate_recovery_kit_pdf(&req),
+            Err(KitError::InputTooLong {
+                field: "emergency_notes",
+                ..
+            })
+        ));
+        req.emergency_notes.clear();
+
         req.public_key_or_fingerprint = "A".repeat(1000);
         assert!(matches!(
             generate_recovery_kit_pdf(&req),

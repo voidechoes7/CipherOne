@@ -11,16 +11,19 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 use tempfile::TempDir;
+use zeroize::Zeroizing;
 
 use super::archive;
 use super::registry::{self, AppSettings, KnownVault};
 use super::state::VaultAppState;
+use crate::path_guard::{self, StagedFileGuard};
 
 const MAX_PREVIEW_BYTES: u64 = 12 * 1024 * 1024;
 
 /// Normalize a path returned by Tauri dialogs on iOS (`file://` percent-encoded URIs),
-/// Android, Windows, or Linux into a native filesystem `PathBuf`.
-fn resolve_io_path(raw: &str) -> Result<PathBuf, String> {
+/// Android, Windows, or Linux into a native filesystem `PathBuf`, enforcing cross-module
+/// isolation against private keystores and blocking `..` traversal / NUL bytes.
+fn resolve_io_path(app: &AppHandle, raw: &str) -> Result<PathBuf, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err("File path cannot be empty".to_string());
@@ -28,22 +31,25 @@ fn resolve_io_path(raw: &str) -> Result<PathBuf, String> {
     if trimmed.contains('\0') {
         return Err("File path contains invalid NUL byte".to_string());
     }
-    if trimmed.starts_with("file://") {
+    let pb = if trimmed.starts_with("file://") {
         let url = tauri::Url::parse(trimmed).map_err(|e| format!("Invalid file URI: {e}"))?;
-        return url
-            .to_file_path()
-            .map_err(|_| "Unsupported or invalid file:// URI".to_string());
-    }
-    Ok(PathBuf::from(trimmed))
+        url.to_file_path()
+            .map_err(|_| "Unsupported or invalid file:// URI".to_string())?
+    } else {
+        PathBuf::from(trimmed)
+    };
+    path_guard::validate_user_io_path(app, &pb)?;
+    Ok(pb)
 }
 
 /// Materialize an input path for reading. Supports standard paths, iOS `file://` URIs
 /// (with automatic `tauri-plugin-fs` fallback if direct POSIX open fails or sees a
 /// dataless File Provider placeholder), and Android `content://` URIs.
+/// Automatically zero-wipes temporary iOS `cipherone_picked/` copies on drop.
 fn materialize_source_for_read(
     app: &AppHandle,
     raw: &str,
-) -> Result<(PathBuf, Option<TempDir>), String> {
+) -> Result<(PathBuf, Option<TempDir>, StagedFileGuard), String> {
     let trimmed = raw.trim();
     if trimmed.starts_with("content://") {
         let url =
@@ -64,10 +70,12 @@ fn materialize_source_for_read(
         let dst = tmp_dir.path().join(inferred_name);
         let mut out = std::fs::File::create(&dst).map_err(|e| e.to_string())?;
         io::copy(&mut src_file, &mut out).map_err(|e| e.to_string())?;
-        return Ok((dst, Some(tmp_dir)));
+        return Ok((dst, Some(tmp_dir), StagedFileGuard::none()));
     }
 
-    let resolved = resolve_io_path(trimmed)?;
+    let resolved = resolve_io_path(app, trimmed)?;
+    path_guard::reject_symlink(&resolved)?;
+    let staged_guard = StagedFileGuard::for_path(&resolved);
     if trimmed.starts_with("file://") {
         let needs_fs_fallback = match std::fs::metadata(&resolved) {
             Ok(meta) => meta.is_file() && meta.len() == 0,
@@ -87,7 +95,7 @@ fn materialize_source_for_read(
                         let dst = tmp_dir.path().join(name);
                         if let Ok(mut out) = std::fs::File::create(&dst) {
                             if io::copy(&mut src_file, &mut out).is_ok() {
-                                return Ok((dst, Some(tmp_dir)));
+                                return Ok((dst, Some(tmp_dir), staged_guard));
                             }
                         }
                     }
@@ -95,7 +103,7 @@ fn materialize_source_for_read(
             }
         }
     }
-    Ok((resolved, None))
+    Ok((resolved, None, staged_guard))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -228,7 +236,9 @@ pub fn vault_list_vaults(state: State<'_, VaultAppState>) -> Vec<VaultInfo> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn vault_create_vault(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     name: String,
     path: String,
@@ -237,6 +247,7 @@ pub async fn vault_create_vault(
     password: String,
     custom_kdf: Option<Argon2Params>,
 ) -> Result<CreateVaultResult, String> {
+    let password = Zeroizing::new(password);
     let resolved_path_str = if path.trim().is_empty() {
         vault_default_vault_path(if name.trim().is_empty() {
             None
@@ -244,7 +255,8 @@ pub async fn vault_create_vault(
             Some(name.clone())
         })?
     } else {
-        let p = resolve_io_path(&path)?;
+        let p = resolve_io_path(&app, &path)?;
+        path_guard::reject_symlink(&p)?;
         if !p.is_absolute() {
             vault_default_vault_path(Some(p.to_string_lossy().to_string()))?
         } else {
@@ -286,10 +298,11 @@ pub async fn vault_create_vault(
 
 #[tauri::command]
 pub fn vault_register_existing_vault(
+    app: AppHandle,
     name: Option<String>,
     path: String,
 ) -> Result<KnownVault, String> {
-    let normalized = resolve_io_path(&path)?.to_string_lossy().to_string();
+    let normalized = resolve_io_path(&app, &path)?.to_string_lossy().to_string();
     let display = name
         .filter(|n| !n.trim().is_empty())
         .unwrap_or_else(|| registry::safe_folder_name(&normalized));
@@ -311,6 +324,7 @@ pub async fn vault_unlock_vault(
     vault_id: String,
     password: String,
 ) -> Result<VaultInfo, String> {
+    let password = Zeroizing::new(password);
     let kv = registry::find(&vault_id).ok_or_else(|| "vault not found in registry".to_string())?;
     let root = PathBuf::from(&kv.path);
 
@@ -338,6 +352,7 @@ pub async fn vault_unlock_vault_with_recovery(
     vault_id: String,
     recovery_key: String,
 ) -> Result<VaultInfo, String> {
+    let recovery_key = Zeroizing::new(recovery_key);
     let kv = registry::find(&vault_id).ok_or_else(|| "vault not found in registry".to_string())?;
     let root = PathBuf::from(&kv.path);
 
@@ -369,6 +384,8 @@ pub async fn vault_reset_password_with_recovery(
     new_password: String,
     kdf_profile: KdfProfile,
 ) -> Result<VaultInfo, String> {
+    let recovery_key = Zeroizing::new(recovery_key);
+    let new_password = Zeroizing::new(new_password);
     let kv = registry::find(&vault_id).ok_or_else(|| "vault not found in registry".to_string())?;
     let root = PathBuf::from(&kv.path);
     let params = Argon2Params::for_profile(kdf_profile);
@@ -401,6 +418,8 @@ pub async fn vault_change_vault_password(
     new_password: String,
     kdf_profile: KdfProfile,
 ) -> Result<(), String> {
+    let current_password = Zeroizing::new(current_password);
+    let new_password = Zeroizing::new(new_password);
     let session = state.get_session(&vault_id)?;
     let params = Argon2Params::for_profile(kdf_profile);
 
@@ -503,11 +522,11 @@ pub async fn vault_import_file(
     dst_vault_path: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_path)?;
+    let (src, _tmp_guard, _staged_guard) = materialize_source_for_read(&app, &src_path)?;
     let vid = vault_id.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = _tmp_guard;
+        let _guard = (_tmp_guard, _staged_guard);
         let vault = session
             .read()
             .map_err(|_| "vault lock poisoned".to_string())?;
@@ -560,6 +579,10 @@ pub async fn vault_import_paths(
             vault_parent: &str,
             total_imported: &mut u64,
         ) -> Result<(), String> {
+            let meta = std::fs::symlink_metadata(disk_path).map_err(|e| e.to_string())?;
+            if meta.file_type().is_symlink() {
+                return Ok(());
+            }
             let name = disk_path
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -570,7 +593,7 @@ pub async fn vault_import_paths(
                 format!("{vault_parent}/{name}")
             };
 
-            if disk_path.is_dir() {
+            if meta.is_dir() {
                 match vault.create_dir(&target_vpath) {
                     Ok(()) | Err(cvz_core::VaultError::AlreadyExists) => {}
                     Err(e) => return Err(e.to_string()),
@@ -587,7 +610,7 @@ pub async fn vault_import_paths(
                         total_imported,
                     )?;
                 }
-            } else if disk_path.is_file() {
+            } else if meta.is_file() {
                 let mut cb = |done: u64, total: u64| {
                     let _ = app.emit(
                         "vault:transfer-progress",
@@ -607,7 +630,7 @@ pub async fn vault_import_paths(
             Ok(())
         }
 
-        for (disk_path, _guard) in materialized {
+        for (disk_path, _guard, _staged) in materialized {
             import_one(
                 &vault,
                 &app,
@@ -632,7 +655,8 @@ pub async fn vault_export_file(
     dst_path: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let dst = resolve_io_path(&dst_path)?;
+    let dst = resolve_io_path(&app, &dst_path)?;
+    path_guard::reject_symlink(&dst)?;
     if let Some(parent) = dst.parent() {
         if !parent.as_os_str().is_empty() {
             let _ = std::fs::create_dir_all(parent);
@@ -675,7 +699,8 @@ pub async fn vault_export_dir(
     dst_parent_dir: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let dst_parent = resolve_io_path(&dst_parent_dir)?;
+    let dst_parent = resolve_io_path(&app, &dst_parent_dir)?;
+    path_guard::reject_symlink(&dst_parent)?;
     let vid = vault_id.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -705,6 +730,7 @@ pub async fn vault_export_dir(
             disk_dir: &std::path::Path,
             total_exported: &mut u64,
         ) -> Result<(), String> {
+            path_guard::reject_symlink(disk_dir)?;
             std::fs::create_dir_all(disk_dir).map_err(|e| e.to_string())?;
             let entries = vault.list_dir(vault_dir).map_err(|e| e.to_string())?;
             for entry in entries {
@@ -724,6 +750,7 @@ pub async fn vault_export_dir(
                     cvz_core::EntryKind::File => {
                         let safe = sanitize_component(&entry.name)?;
                         let child_disk = disk_dir.join(safe);
+                        path_guard::reject_symlink(&child_disk)?;
                         let mut cb = |done: u64, total: u64| {
                             let _ = app.emit(
                                 "vault:transfer-progress",
@@ -918,8 +945,10 @@ pub async fn vault_encrypt_standalone_file(
     custom_kdf: Option<Argon2Params>,
 ) -> Result<u64, String> {
     state.touch();
-    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_path)?;
-    let dst = resolve_io_path(&dst_path)?;
+    let password = Zeroizing::new(password);
+    let (src, _tmp_guard, _staged_guard) = materialize_source_for_read(&app, &src_path)?;
+    let dst = resolve_io_path(&app, &dst_path)?;
+    path_guard::reject_symlink(&dst)?;
     if let Some(parent) = dst.parent() {
         if !parent.as_os_str().is_empty() {
             let _ = std::fs::create_dir_all(parent);
@@ -928,7 +957,7 @@ pub async fn vault_encrypt_standalone_file(
     let params = custom_kdf.unwrap_or_else(|| Argon2Params::for_profile(kdf_profile));
     params.validate().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = _tmp_guard;
+        let _guard = (_tmp_guard, _staged_guard);
         cvz_core::standalone::encrypt_standalone_file(&src, &dst, &password, suite, params)
             .map_err(|e| e.to_string())
     })
@@ -945,15 +974,17 @@ pub async fn vault_decrypt_standalone_file(
     password: String,
 ) -> Result<u64, String> {
     state.touch();
-    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_path)?;
-    let dst = resolve_io_path(&dst_path)?;
+    let password = Zeroizing::new(password);
+    let (src, _tmp_guard, _staged_guard) = materialize_source_for_read(&app, &src_path)?;
+    let dst = resolve_io_path(&app, &dst_path)?;
+    path_guard::reject_symlink(&dst)?;
     if let Some(parent) = dst.parent() {
         if !parent.as_os_str().is_empty() {
             let _ = std::fs::create_dir_all(parent);
         }
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = _tmp_guard;
+        let _guard = (_tmp_guard, _staged_guard);
         cvz_core::standalone::decrypt_standalone_file(&src, &dst, &password)
             .map_err(|e| e.to_string())
     })
@@ -970,6 +1001,7 @@ fn timestamp_slug() -> u64 {
 
 #[tauri::command]
 pub async fn vault_export_as_zip(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     vault_id: String,
     src_vault_dir: String,
@@ -977,7 +1009,7 @@ pub async fn vault_export_as_zip(
 ) -> Result<String, String> {
     let session = state.get_session(&vault_id)?;
     let dst = match dst_zip_path.filter(|s| !s.trim().is_empty()) {
-        Some(p) => resolve_io_path(&p)?,
+        Some(p) => resolve_io_path(&app, &p)?,
         None => {
             let base = src_vault_dir
                 .trim_matches('/')
@@ -988,6 +1020,7 @@ pub async fn vault_export_as_zip(
             registry::default_archives_root()?.join(format!("{base}-{}.zip", timestamp_slug()))
         }
     };
+    path_guard::reject_symlink(&dst)?;
     let dst_out = dst.to_string_lossy().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let vault = session
@@ -1003,6 +1036,7 @@ pub async fn vault_export_as_zip(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn vault_export_encrypted_zip(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     vault_id: String,
     src_vault_dir: String,
@@ -1013,8 +1047,9 @@ pub async fn vault_export_encrypted_zip(
     custom_kdf: Option<Argon2Params>,
 ) -> Result<String, String> {
     let session = state.get_session(&vault_id)?;
+    let password = Zeroizing::new(password);
     let dst = match dst_path.filter(|s| !s.trim().is_empty()) {
-        Some(p) => resolve_io_path(&p)?,
+        Some(p) => resolve_io_path(&app, &p)?,
         None => {
             let base = src_vault_dir
                 .trim_matches('/')
@@ -1026,6 +1061,7 @@ pub async fn vault_export_encrypted_zip(
                 .join(format!("{base}-{}.zip.cvxenc", timestamp_slug()))
         }
     };
+    path_guard::reject_symlink(&dst)?;
     let dst_out = dst.to_string_lossy().to_string();
     let params = custom_kdf.unwrap_or_else(|| Argon2Params::for_profile(kdf_profile));
     params.validate().map_err(|e| e.to_string())?;
@@ -1055,9 +1091,9 @@ pub async fn vault_import_archive(
     dst_vault_dir: String,
 ) -> Result<u64, String> {
     let session = state.get_session(&vault_id)?;
-    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_archive_path)?;
+    let (src, _tmp_guard, _staged_guard) = materialize_source_for_read(&app, &src_archive_path)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = _tmp_guard;
+        let _guard = (_tmp_guard, _staged_guard);
         let vault = session
             .read()
             .map_err(|_| "vault lock poisoned".to_string())?;
@@ -1076,18 +1112,21 @@ pub async fn vault_compress_paths_to_zip(
 ) -> Result<String, String> {
     state.touch();
     let dst = match dst_zip_path.filter(|s| !s.trim().is_empty()) {
-        Some(p) => resolve_io_path(&p)?,
+        Some(p) => resolve_io_path(&app, &p)?,
         None => registry::default_archives_root()?
             .join(format!("cipherone-archive-{}.zip", timestamp_slug())),
     };
+    path_guard::reject_symlink(&dst)?;
     let dst_out = dst.to_string_lossy().to_string();
     let mut materialized = Vec::with_capacity(src_paths.len());
     for raw in src_paths {
         materialized.push(materialize_source_for_read(&app, &raw)?);
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let paths: Vec<PathBuf> = materialized.iter().map(|(p, _)| p.clone()).collect();
-        archive::zip_paths_to_file(&paths, &dst)?;
+        let paths: Vec<PathBuf> = materialized.iter().map(|(p, _, _)| p.clone()).collect();
+        let res = archive::zip_paths_to_file(&paths, &dst);
+        drop(materialized);
+        res?;
         Ok(dst_out)
     })
     .await
@@ -1102,9 +1141,9 @@ pub async fn vault_extract_archive(
     dst_dir: Option<String>,
 ) -> Result<String, String> {
     state.touch();
-    let (src, _tmp_guard) = materialize_source_for_read(&app, &src_archive_path)?;
+    let (src, _tmp_guard, _staged_guard) = materialize_source_for_read(&app, &src_archive_path)?;
     let dst = match dst_dir.filter(|s| !s.trim().is_empty()) {
-        Some(p) => resolve_io_path(&p)?,
+        Some(p) => resolve_io_path(&app, &p)?,
         None => {
             let stem = src
                 .file_stem()
@@ -1114,9 +1153,10 @@ pub async fn vault_extract_archive(
             registry::default_exports_root()?.join(format!("{stem}-{}", timestamp_slug()))
         }
     };
+    path_guard::reject_symlink(&dst)?;
     let dst_out = dst.to_string_lossy().to_string();
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = _tmp_guard;
+        let _guard = (_tmp_guard, _staged_guard);
         archive::extract_archive_auto(&src, &dst)?;
         Ok(dst_out)
     })
@@ -1147,6 +1187,7 @@ pub fn vault_delete_backup_profile(profile_id: String) -> Result<bool, String> {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn vault_run_backup_profile(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     profile_id: String,
     password: Option<String>,
@@ -1161,7 +1202,8 @@ pub async fn vault_run_backup_profile(
         .find(|p| p.id == profile_id)
         .ok_or_else(|| "Backup profile not found".to_string())?;
 
-    let src_root = resolve_io_path(&profile.source_folder)?;
+    let src_root = resolve_io_path(&app, &profile.source_folder)?;
+    path_guard::reject_symlink(&src_root)?;
     let ran_at = timestamp_slug();
 
     match profile.mode {
@@ -1216,17 +1258,20 @@ pub async fn vault_run_backup_profile(
             })
         }
         super::backup::BackupMode::EncryptedSnapshot => {
-            let pw = password
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| "Password is required to encrypt snapshot".to_string())?;
+            let pw = Zeroizing::new(
+                password
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| "Password is required to encrypt snapshot".to_string())?,
+            );
             let out_dir = match profile
                 .snapshot_output_dir
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
             {
-                Some(p) => resolve_io_path(p)?,
+                Some(p) => resolve_io_path(&app, p)?,
                 None => registry::default_archives_root()?,
             };
+            path_guard::reject_symlink(&out_dir)?;
             let chosen_suite = suite.unwrap_or(CipherSuite::XChaCha20Poly1305);
             let chosen_kdf =
                 kdf_profile.unwrap_or(if cfg!(any(target_os = "ios", target_os = "android")) {
@@ -1279,6 +1324,7 @@ pub async fn vault_run_backup_profile(
 
 #[tauri::command]
 pub async fn vault_run_auto_backups_for_vault(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     vault_id: String,
 ) -> Result<Vec<super::backup::BackupRunResult>, String> {
@@ -1294,7 +1340,8 @@ pub async fn vault_run_auto_backups_for_vault(
 
     let mut results = Vec::new();
     for pid in matching {
-        if let Ok(res) = vault_run_backup_profile(state.clone(), pid, None, None, None, None).await
+        if let Ok(res) =
+            vault_run_backup_profile(app.clone(), state.clone(), pid, None, None, None, None).await
         {
             results.push(res);
         }
@@ -1304,11 +1351,14 @@ pub async fn vault_run_auto_backups_for_vault(
 
 #[tauri::command]
 pub async fn vault_open_cryptomator_vault(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     path: String,
     password: String,
 ) -> Result<cvz_core::cryptomator::CryptomatorVaultInfo, String> {
-    let root = resolve_io_path(&path)?;
+    let password = Zeroizing::new(password);
+    let root = resolve_io_path(&app, &path)?;
+    path_guard::reject_symlink(&root)?;
     let cm = tauri::async_runtime::spawn_blocking(move || {
         cvz_core::cryptomator::CryptomatorVault::open(&root, &password).map_err(|e| e.to_string())
     })
@@ -1337,12 +1387,14 @@ pub async fn vault_list_cryptomator_dir(
 
 #[tauri::command]
 pub async fn vault_export_cryptomator_file(
+    app: AppHandle,
     state: State<'_, VaultAppState>,
     src_vault_path: String,
     dst_path: String,
 ) -> Result<u64, String> {
     let cm = state.get_cryptomator()?;
-    let dst = resolve_io_path(&dst_path)?;
+    let dst = resolve_io_path(&app, &dst_path)?;
+    path_guard::reject_symlink(&dst)?;
     if let Some(parent) = dst.parent() {
         if !parent.as_os_str().is_empty() {
             let _ = std::fs::create_dir_all(parent);

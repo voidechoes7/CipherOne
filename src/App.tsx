@@ -91,11 +91,15 @@ export const App: React.FC = () => {
     void checkHubBiometrics().then(setBiometricCap);
   }, []);
 
-  // Re-lock independent biometric gates whenever app goes to background
+  // Re-lock independent biometric gates (and zeroize CipherSign RAM keys if gated) on background
   useEffect(() => {
     const onVisChange = () => {
       if (document.hidden) {
         setGateUnlocked(EMPTY_MODULE_MAP());
+        if (biometricGates.sign && isTauriRuntime()) {
+          void invoke("sign_lock_all").catch(() => undefined);
+          setSignUnlockedCount(0);
+        }
         setActiveScreen((current) => {
           if (current !== "hub" && current !== "genx" && biometricGates[current]) {
             setPendingModule(current);

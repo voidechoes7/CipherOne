@@ -225,6 +225,23 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
     }
   };
 
+  const handleSecureDeleteSavedPdf = async () => {
+    if (!savedResult || !isTauriRuntime()) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await invoke<boolean>("kit_secure_delete_pdf", {
+        path: savedResult.saved_path,
+      });
+      setSavedResult(null);
+      setNotice("PDF sobrescrito con ceros y eliminado de forma segura del dispositivo.");
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div
       className="mod-hub mod-kit relative flex h-full w-full flex-col overflow-hidden"
@@ -544,19 +561,33 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
                 </div>
 
                 {savedResult && (
-                  <div className="hub-glass-subtle flex items-start gap-2.5 rounded-2xl p-3.5 text-xs">
-                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="font-bold text-emerald-400">
-                        Documento {savedResult.meta.document_id} listo para imprimir
+                  <div className="hub-glass-subtle flex flex-col gap-2.5 rounded-2xl p-3.5 text-xs">
+                    <div className="flex items-start gap-2.5">
+                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-bold text-emerald-400">
+                          Documento {savedResult.meta.document_id} listo para imprimir
+                        </div>
+                        <div className="break-all font-mono text-[10px] hub-muted">
+                          {savedResult.saved_path}
+                        </div>
+                        <div className="text-[10px] hub-muted">
+                          Ábrelo desde la app <strong>Archivos</strong> para visualizarlo o enviarlo a
+                          una impresora local por cable/AirPrint. Cuando termines de imprimir, bórralo
+                          con el botón seguro de abajo.
+                        </div>
                       </div>
-                      <div className="break-all font-mono text-[10px] hub-muted">
-                        {savedResult.saved_path}
-                      </div>
-                      <div className="text-[10px] hub-muted">
-                        Ábrelo desde la app <strong>Archivos</strong> para visualizarlo o enviarlo a
-                        una impresora local por cable/AirPrint.
-                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSecureDeleteSavedPdf()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-300 transition hover:bg-rose-500/25 active:scale-95 disabled:opacity-50"
+                      >
+                        <Eraser className="h-3.5 w-3.5" />
+                        <span>Borrar PDF de forma segura (0x00)</span>
+                      </button>
                     </div>
                   </div>
                 )}

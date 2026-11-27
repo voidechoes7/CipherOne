@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import QRCode from "qrcode";
@@ -233,6 +234,26 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
     }
   }, [lockSignal, refreshIdentities]);
 
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void listen("sign:auto-locked", () => {
+      if (!active) return;
+      setUnlockPass("");
+      setUnlockTargetId(null);
+      setNotice("Llaves Ed25519 bloqueadas y purgadas de RAM automáticamente por inactividad.");
+      void refreshIdentities();
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [refreshIdentities]);
+
   const unlockedIdentities = identities.filter((i) => i.unlocked);
 
   const handleCopy = async (val: string, key: string) => {
@@ -253,8 +274,8 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
       setError("Escribe un nombre para tu identidad Ed25519.");
       return;
     }
-    if (newPass.length < 8) {
-      setError("La frase de protección debe tener al menos 8 caracteres.");
+    if (newPass.length < 12) {
+      setError("La frase de protección debe tener al menos 12 caracteres.");
       return;
     }
     if (newPass !== newPassConfirm) {
@@ -673,7 +694,7 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
                   />
                   <input
                     type="password"
-                    placeholder="Frase de protección (mín. 8)"
+                    placeholder="Frase de protección (mín. 12)"
                     value={newPass}
                     onChange={(e) => setNewPass(e.target.value)}
                     className="hub-glass-subtle rounded-xl px-3 py-2 text-xs outline-none focus:border-cyan-400"

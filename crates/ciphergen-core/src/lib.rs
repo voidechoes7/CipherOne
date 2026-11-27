@@ -546,4 +546,14 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn vault_config_redacts_master_password_in_debug() {
+        let mut cfg = VaultConfig::default();
+        cfg.master_password = "UltraSecretMasterPassphrase99!".to_string();
+        cfg.site = "example.com".to_string();
+        let dbg = format!("{cfg:?}");
+        assert!(dbg.contains("[REDACTED]"));
+        assert!(!dbg.contains("UltraSecretMasterPassphrase99!"));
+    }
 }

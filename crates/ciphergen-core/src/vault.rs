@@ -3,6 +3,8 @@
 //! Derives the exact same high-entropy password across any device (Windows, Linux, Android, iOS)
 //! from `(master_password, site, login, counter, policy)` with ZERO storage on disk.
 
+use std::fmt;
+
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -20,8 +22,9 @@ pub const VAULT_ARGON2_TIME_COST: u32 = 3;
 pub const VAULT_ARGON2_PARALLELISM: u32 = 1;
 pub const VAULT_ARGON2_OUTPUT_LEN: usize = 64;
 pub const VAULT_KDF_SPEC: &str = "Argon2id v19 • 64 MiB • t=3 • p=1";
+const FINGERPRINT_STRETCH_ROUNDS: usize = 50_000;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultConfig {
     pub master_password: String,
@@ -39,6 +42,25 @@ pub struct VaultConfig {
     pub exclude_ambiguous: bool,
     #[serde(default)]
     pub custom_exclude: String,
+}
+
+impl fmt::Debug for VaultConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VaultConfig")
+            .field("master_password", &"[REDACTED]")
+            .field("site", &self.site)
+            .field("login", &self.login)
+            .field("counter", &self.counter)
+            .field("length", &self.length)
+            .finish()
+    }
+}
+
+impl Drop for VaultConfig {
+    fn drop(&mut self) {
+        self.master_password.zeroize();
+        self.login.zeroize();
+    }
 }
 
 fn default_counter() -> u32 {
@@ -144,20 +166,29 @@ impl Csprng for DeterministicDrbg {
     }
 }
 
-/// Compute a fast, domain-separated visual fingerprint of the master password so the user
-/// immediately notices typos before deriving or pasting a password.
+/// Compute a key-stretched, domain-separated visual fingerprint of the master password so the user
+/// immediately notices typos before deriving a password while raising offline brute-force cost.
 pub fn compute_master_fingerprint(master_password: &str) -> MasterFingerprint {
-    let mut hasher = Sha256::new();
-    hasher.update(b"CipherGenX-MasterFingerprint-v1\0");
-    hasher.update(master_password.as_bytes());
-    let mut digest = hasher.finalize();
+    let mut state = [0u8; 32];
+    {
+        let mut hasher = Sha256::new();
+        hasher.update(b"CipherGenX-MasterFingerprint-v2\0");
+        hasher.update(master_password.as_bytes());
+        state.copy_from_slice(&hasher.finalize());
+    }
+    for round in 0..FINGERPRINT_STRETCH_ROUNDS {
+        let mut hasher = Sha256::new();
+        hasher.update(state);
+        hasher.update((round as u32).to_be_bytes());
+        state.copy_from_slice(&hasher.finalize());
+    }
 
-    let code = encode_hex(&digest[0..2], true);
-    let symbol_indices = [digest[2] & 0x0F, digest[3] & 0x0F, digest[4] & 0x0F];
-    let hue_raw = u16::from_be_bytes([digest[5], digest[6]]);
+    let code = encode_hex(&state[0..2], true);
+    let symbol_indices = [state[2] & 0x0F, state[3] & 0x0F, state[4] & 0x0F];
+    let hue_raw = u16::from_be_bytes([state[5], state[6]]);
     let hue_deg = hue_raw % 360;
 
-    digest.as_mut_slice().zeroize();
+    state.zeroize();
 
     MasterFingerprint {
         code,

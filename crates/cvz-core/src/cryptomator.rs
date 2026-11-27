@@ -32,6 +32,12 @@ use crate::vault::{EntryKind, VaultEntry};
 const CM_HEADER_LEN: usize = 68; // 12 nonce + 40 pt + 16 tag
 const CM_CHUNK_PT_MAX: usize = 32_768;
 const CM_CHUNK_CT_MAX: usize = 12 + CM_CHUNK_PT_MAX + 16;
+const CM_MAX_CONFIG_BYTES: u64 = 64 * 1024; // 64 KiB cap for vault.cryptomator & masterkey.cryptomator
+const CM_MIN_SCRYPT_LOG_N: u8 = 14; // N >= 16,384 (anti-downgrade)
+const CM_MAX_SCRYPT_LOG_N: u8 = 20; // N <= 1,048,576 (anti-DoS)
+const CM_MIN_SCRYPT_R: u32 = 8;
+const CM_MAX_SCRYPT_R: u32 = 32;
+const CM_MAX_SCRYPT_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB cap for 128 * N * r
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -50,6 +56,11 @@ struct MasterkeyFile {
     hmac_master_key: String,
     #[serde(rename = "versionMac")]
     version_mac: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct VaultJwtHeader {
+    alg: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +85,38 @@ pub struct CryptomatorVault {
     cipher_combo: String,
 }
 
+fn read_bounded_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
+    let meta = fs::metadata(path)?;
+    if meta.len() > max_bytes {
+        return Err(VaultError::InvalidConfig);
+    }
+    let f = File::open(path)?;
+    let mut buf = Vec::with_capacity((meta.len() as usize).min(max_bytes as usize));
+    let mut limited = f.take(max_bytes + 1);
+    limited.read_to_end(&mut buf)?;
+    if buf.len() as u64 > max_bytes {
+        return Err(VaultError::InvalidConfig);
+    }
+    Ok(buf)
+}
+
+fn validate_scrypt_params(cost: u32, block_size: u32) -> Result<ScryptParams> {
+    let log_n = cost_to_log_n(cost)?;
+    if !(CM_MIN_SCRYPT_LOG_N..=CM_MAX_SCRYPT_LOG_N).contains(&log_n)
+        || !(CM_MIN_SCRYPT_R..=CM_MAX_SCRYPT_R).contains(&block_size)
+    {
+        return Err(VaultError::WeakKdfParams);
+    }
+    let n = 1u64 << u32::from(log_n);
+    let mem_bytes = 128u64
+        .saturating_mul(n)
+        .saturating_mul(u64::from(block_size));
+    if mem_bytes > CM_MAX_SCRYPT_BYTES {
+        return Err(VaultError::WeakKdfParams);
+    }
+    ScryptParams::new(log_n, block_size, 1, 32).map_err(|_| VaultError::InvalidConfig)
+}
+
 impl CryptomatorVault {
     pub fn open(root: &Path, password: &str) -> Result<Self> {
         let jwt_path = root.join("vault.cryptomator");
@@ -82,17 +125,16 @@ impl CryptomatorVault {
             return Err(VaultError::NotFound);
         }
 
-        let jwt_raw = fs::read_to_string(&jwt_path)?;
-        let mk_raw = fs::read(&mk_path)?;
+        let jwt_bytes = read_bounded_file(&jwt_path, CM_MAX_CONFIG_BYTES)?;
+        let jwt_raw = String::from_utf8(jwt_bytes).map_err(|_| VaultError::InvalidConfig)?;
+        let mk_raw = read_bounded_file(&mk_path, CM_MAX_CONFIG_BYTES)?;
         let mk: MasterkeyFile =
             serde_json::from_slice(&mk_raw).map_err(|_| VaultError::InvalidConfig)?;
 
         let salt = STANDARD
             .decode(&mk.scrypt_salt)
             .map_err(|_| VaultError::InvalidConfig)?;
-        let log_n = cost_to_log_n(mk.scrypt_cost_param)?;
-        let scrypt_params = ScryptParams::new(log_n, mk.scrypt_block_size, 1, 32)
-            .map_err(|_| VaultError::InvalidConfig)?;
+        let scrypt_params = validate_scrypt_params(mk.scrypt_cost_param, mk.scrypt_block_size)?;
 
         let mut kek_bytes = [0u8; 32];
         scrypt(password.as_bytes(), &salt, &scrypt_params, &mut kek_bytes)
@@ -418,6 +460,17 @@ fn verify_vault_jwt(jwt: &str, key64: &[u8; 64]) -> Result<VaultJwtPayload> {
     if parts.len() != 3 {
         return Err(VaultError::InvalidConfig);
     }
+
+    let header_bytes = URL_SAFE_NO_PAD
+        .decode(parts[0])
+        .or_else(|_| URL_SAFE.decode(parts[0]))
+        .map_err(|_| VaultError::InvalidConfig)?;
+    let header: VaultJwtHeader =
+        serde_json::from_slice(&header_bytes).map_err(|_| VaultError::InvalidConfig)?;
+    if header.alg != "HS256" {
+        return Err(VaultError::InvalidConfig);
+    }
+
     let signing_input = format!("{}.{}", parts[0], parts[1]);
     let sig = URL_SAFE_NO_PAD
         .decode(parts[2])
@@ -474,4 +527,68 @@ fn read_exact_or_eof<R: Read>(reader: &mut R, buf: &mut [u8]) -> std::io::Result
         }
     }
     Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrypt_validation_blocks_downgrade_and_oom_dos() {
+        // Standard Cryptomator v8 defaults (N=32768, r=8) must pass
+        assert!(validate_scrypt_params(32_768, 8).is_ok());
+
+        // Downgrade below N=16384 must fail
+        assert!(matches!(
+            validate_scrypt_params(4_096, 8),
+            Err(VaultError::WeakKdfParams)
+        ));
+
+        // Excessively high N (DoS) must fail
+        assert!(matches!(
+            validate_scrypt_params(1 << 22, 8),
+            Err(VaultError::WeakKdfParams)
+        ));
+
+        // Combined 128 * N * r > 512 MiB must fail (N=2^20, r=8 => 1 GiB)
+        assert!(matches!(
+            validate_scrypt_params(1 << 20, 8),
+            Err(VaultError::WeakKdfParams)
+        ));
+
+        // Non-power-of-two N fails
+        assert!(matches!(
+            validate_scrypt_params(30_000, 8),
+            Err(VaultError::InvalidConfig)
+        ));
+    }
+
+    #[test]
+    fn verify_vault_jwt_rejects_non_hs256_alg() {
+        let key = [0x42u8; 64];
+        let payload_b64 = URL_SAFE_NO_PAD.encode(br#"{"format":8,"cipherCombo":"SIV_GCM"}"#);
+
+        // Even with a valid HMAC signature, alg != HS256 must be rejected
+        let bad_hdr = URL_SAFE_NO_PAD.encode(br#"{"alg":"none","typ":"JWT"}"#);
+        let signing_input = format!("{bad_hdr}.{payload_b64}");
+        let mut mac = <HmacSha256 as Mac>::new_from_slice(&key).unwrap();
+        mac.update(signing_input.as_bytes());
+        let sig_b64 = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
+        let forged = format!("{signing_input}.{sig_b64}");
+        assert!(matches!(
+            verify_vault_jwt(&forged, &key),
+            Err(VaultError::InvalidConfig)
+        ));
+
+        // Valid HS256 passes
+        let good_hdr = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let good_input = format!("{good_hdr}.{payload_b64}");
+        let mut mac2 = <HmacSha256 as Mac>::new_from_slice(&key).unwrap();
+        mac2.update(good_input.as_bytes());
+        let good_sig = URL_SAFE_NO_PAD.encode(mac2.finalize().into_bytes());
+        let valid = format!("{good_input}.{good_sig}");
+        let parsed = verify_vault_jwt(&valid, &key).expect("HS256 JWT should verify");
+        assert_eq!(parsed.format, 8);
+        assert_eq!(parsed.cipher_combo, "SIV_GCM");
+    }
 }

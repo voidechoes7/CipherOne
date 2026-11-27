@@ -3,6 +3,7 @@
 pub mod genx;
 pub mod kit;
 pub mod pass;
+pub mod path_guard;
 pub mod sign;
 pub mod vault;
 
@@ -51,6 +52,7 @@ fn cipherone_lock_all(
     let _ = pass_state.lock_and_zeroize(&app);
     let _ = sign_state.lock_all();
     let _ = app.clipboard().clear();
+    let _ = app.ios_folder().cleanup_picked_files();
     CipherOneSecurityStatus {
         vault_unlocked_count: 0,
         pass_unlocked: false,
@@ -149,6 +151,8 @@ pub fn run() {
 
             let vault_bg = app.state::<VaultAppState>().inner().clone();
             vault::state::spawn_autolock_task(handle.clone(), vault_bg);
+            let sign_bg = app.state::<SignSharedState>().inner().clone();
+            sign::spawn_sign_autolock_task(handle.clone(), sign_bg);
             pass::start_background_tasks(handle, pass_setup_state);
 
             Ok(())
@@ -290,6 +294,7 @@ pub fn run() {
             kit::kit_default_output_dir,
             kit::kit_generate_pdf_preview,
             kit::kit_save_pdf,
+            kit::kit_secure_delete_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running CipherOne application");

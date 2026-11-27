@@ -231,8 +231,9 @@ pub fn export_vault_to_zip(
     finish_atomic_file(tmp, dst_zip)
 }
 
-/// Extract a `.zip` archive into `dst_dir` with Zip-Slip and size-bomb guards.
+/// Extract a `.zip` archive into `dst_dir` with Zip-Slip, symlink, and size-bomb guards.
 pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String> {
+    crate::path_guard::reject_symlink(dst_dir)?;
     fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
     let file = File::open(src_zip).map_err(|e| format!("Failed to open ZIP archive: {e}"))?;
     let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid ZIP archive: {e}"))?;
@@ -248,9 +249,21 @@ pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String>
     let mut total_bytes = 0u64;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        // Block Unix symlink entries (POSIX S_IFMT == S_IFLNK = 0o120000)
+        if entry.is_symlink()
+            || entry
+                .unix_mode()
+                .is_some_and(|mode| (mode & 0o170000) == 0o120000)
+        {
+            return Err(format!(
+                "Unsafe symlink entry in ZIP archive rejected: {}",
+                entry.name()
+            ));
+        }
         let raw_name = entry.name().to_string();
         let rel = sanitize_archive_rel_path(&raw_name)?;
         let out_path = dst_dir.join(rel);
+        crate::path_guard::reject_symlink_chain(dst_dir, &out_path)?;
 
         if entry.is_dir() {
             fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
@@ -259,6 +272,7 @@ pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String>
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        crate::path_guard::reject_symlink_chain(dst_dir, &out_path)?;
 
         let remaining = MAX_EXTRACTED_TOTAL_BYTES.saturating_sub(total_bytes);
         let mut limited = (&mut entry).take(remaining.saturating_add(1));
@@ -273,8 +287,9 @@ pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String>
     Ok(total_bytes)
 }
 
-/// Extract a `.7z` archive into `dst_dir` using pure-Rust `sevenz-rust` with Zip-Slip guards.
+/// Extract a `.7z` archive into `dst_dir` using pure-Rust `sevenz-rust` with Zip-Slip & symlink guards.
 pub fn extract_7z_to_dir(src_7z: &Path, dst_dir: &Path) -> Result<u64, String> {
+    crate::path_guard::reject_symlink(dst_dir)?;
     fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
     let mut total_bytes = 0u64;
     let mut file_count = 0usize;
@@ -289,6 +304,9 @@ pub fn extract_7z_to_dir(src_7z: &Path, dst_dir: &Path) -> Result<u64, String> {
         let rel = sanitize_archive_rel_path(entry.name())
             .map_err(|_| sevenz_rust::Error::other("Unsafe archive entry path blocked"))?;
         let out_path = dst_dir.join(rel);
+        crate::path_guard::reject_symlink_chain(dst_dir, &out_path).map_err(|_| {
+            sevenz_rust::Error::other("Symlink component blocked during extraction")
+        })?;
         if entry.is_directory() {
             fs::create_dir_all(&out_path)?;
             return Ok(true);
@@ -296,6 +314,9 @@ pub fn extract_7z_to_dir(src_7z: &Path, dst_dir: &Path) -> Result<u64, String> {
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent)?;
         }
+        crate::path_guard::reject_symlink_chain(dst_dir, &out_path).map_err(|_| {
+            sevenz_rust::Error::other("Symlink component blocked during extraction")
+        })?;
         let remaining = MAX_EXTRACTED_TOTAL_BYTES.saturating_sub(total_bytes);
         let mut limited = reader.take(remaining.saturating_add(1));
         let mut out_file = File::create(&out_path)?;
@@ -430,5 +451,24 @@ mod tests {
             fs::read(out_dir.join("sample_folder/sub/nested.bin")).unwrap(),
             vec![42u8; 4096]
         );
+    }
+
+    #[test]
+    fn zip_rejects_unix_symlink_entries() {
+        let dir = TempDir::new().unwrap();
+        let bad_zip = dir.path().join("evil_symlink.zip");
+        {
+            let file = File::create(&bad_zip).unwrap();
+            let mut writer = ZipWriter::new(file);
+            writer
+                .add_symlink("escape_link", "/etc/passwd", SimpleFileOptions::default())
+                .unwrap();
+            writer.finish().unwrap();
+        }
+        let out_dir = dir.path().join("out");
+        let err =
+            extract_zip_to_dir(&bad_zip, &out_dir).expect_err("symlink entry must be rejected");
+        assert!(err.contains("symlink"), "unexpected error: {err}");
+        assert!(!out_dir.join("escape_link").exists());
     }
 }
