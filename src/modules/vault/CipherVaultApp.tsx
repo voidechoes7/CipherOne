@@ -12,7 +12,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { backend, isTauriRuntime, type VaultInfo } from "@/lib/api";
+import { backend, isTauriRuntime, type AppSettings, type VaultInfo } from "@/lib/api";
 import {
   isValidTheme,
   loadTheme,
@@ -48,6 +48,16 @@ export interface CipherVaultModuleProps {
   onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
 }
 
+const DEFAULT_VAULT_SETTINGS: AppSettings = {
+  theme: "neon-cyber",
+  auto_lock_minutes: 10,
+  hide_recent_vaults: false,
+  hide_vault_paths: false,
+  secure_wipe_originals: true,
+  confirm_before_move: true,
+  clipboard_clear_seconds: 30,
+};
+
 export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   lockSignal = 0,
   onUnlockedCountChange,
@@ -58,7 +68,10 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   const [vaults, setVaults] = React.useState<VaultInfo[]>([]);
   const [view, setView] = React.useState<ActiveView>({ kind: "dashboard" });
   const [theme, setTheme] = React.useState<ThemeId>(() => loadTheme());
-  const [autoLockMinutes, setAutoLockMinutes] = React.useState<number>(10);
+  const [vaultSettings, setVaultSettings] = React.useState<AppSettings>(() => ({
+    ...DEFAULT_VAULT_SETTINGS,
+    theme: loadTheme(),
+  }));
   const [wizardOpen, setWizardOpen] = React.useState(false);
   const [unlockTarget, setUnlockTarget] = React.useState<VaultInfo | null>(null);
   const [transfer, setTransfer] = React.useState<TransferEvent | null>(null);
@@ -81,10 +94,11 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   React.useEffect(() => {
     void refreshVaults();
     void backend.getSettings().then((s) => {
-      if (isValidTheme(s.theme)) {
-        setTheme(s.theme);
+      const merged: AppSettings = { ...DEFAULT_VAULT_SETTINGS, ...s };
+      if (isValidTheme(merged.theme)) {
+        setTheme(merged.theme);
       }
-      setAutoLockMinutes(s.auto_lock_minutes);
+      setVaultSettings(merged);
     });
   }, [refreshVaults]);
 
@@ -155,18 +169,26 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
     }
   };
 
+  const handleClearRecentVaults = async (): Promise<number> => {
+    const count = await backend.clearRecentVaults();
+    await refreshVaults();
+    setView({ kind: "dashboard" });
+    return count;
+  };
+
+  const handleUpdateSettings = async (patch: Partial<AppSettings>) => {
+    const next: AppSettings = { ...vaultSettings, ...patch };
+    setVaultSettings(next);
+    await backend.updateSettings(next);
+  };
+
   const handleThemeChange = async (next: ThemeId) => {
     setTheme(next);
-    await backend.updateSettings({ theme: next, auto_lock_minutes: autoLockMinutes });
+    await handleUpdateSettings({ theme: next });
   };
 
   const handleQuickToggleTheme = () => {
     void handleThemeChange(nextQuickTheme(theme));
-  };
-
-  const handleAutoLockChange = async (minutes: number) => {
-    setAutoLockMinutes(minutes);
-    await backend.updateSettings({ theme, auto_lock_minutes: minutes });
   };
 
   const selectView = (next: ActiveView) => {
@@ -177,6 +199,9 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   const activeVault =
     view.kind === "explorer" ? vaults.find((v) => v.id === view.vaultId) : undefined;
   const anyUnlocked = vaults.some((v) => v.unlocked);
+  const sidebarVaults = vaultSettings.hide_recent_vaults
+    ? vaults.filter((v) => v.unlocked)
+    : vaults;
   const resolvedMode = resolveMode(theme);
   const isDark = resolvedMode === "dark";
   const effectiveTheme =
@@ -238,7 +263,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
       {/* Desktop persistent sidebar (>= 768px) */}
       <div className="hidden h-full md:flex">
         <Sidebar
-          vaults={vaults}
+          vaults={sidebarVaults}
           view={view}
           theme={theme}
           onQuickToggleTheme={handleQuickToggleTheme}
@@ -265,7 +290,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
               <X className="h-4 w-4" />
             </button>
             <Sidebar
-              vaults={vaults}
+              vaults={sidebarVaults}
               view={view}
               theme={theme}
               onQuickToggleTheme={handleQuickToggleTheme}
@@ -283,10 +308,12 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
         </div>
       )}
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 overflow-x-hidden overflow-y-auto">
         {view.kind === "dashboard" && (
           <VaultDashboard
             vaults={vaults}
+            hideRecentVaults={vaultSettings.hide_recent_vaults}
+            hideVaultPaths={vaultSettings.hide_vault_paths}
             onCreateVault={() => setWizardOpen(true)}
             onAddExisting={handleAddExisting}
             onRequestUnlock={(v) => setUnlockTarget(v)}
@@ -299,6 +326,8 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
         {view.kind === "explorer" && activeVault && activeVault.unlocked && (
           <FileExplorer
             vault={activeVault}
+            secureWipeOriginals={vaultSettings.secure_wipe_originals}
+            confirmBeforeMove={vaultSettings.confirm_before_move}
             transfer={
               transfer && transfer.vault_id === activeVault.id
                 ? {
@@ -321,13 +350,14 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
         {view.kind === "settings" && (
           <SettingsView
             theme={theme}
-            autoLockMinutes={autoLockMinutes}
+            settings={vaultSettings}
             vaults={vaults}
             biometricGateEnabled={biometricGateEnabled}
             biometricLabel={biometricLabel}
             onToggleBiometricGate={onToggleBiometricGate}
             onThemeChange={handleThemeChange}
-            onAutoLockChange={handleAutoLockChange}
+            onUpdateSettings={handleUpdateSettings}
+            onClearRecentVaults={handleClearRecentVaults}
           />
         )}
       </main>
@@ -406,6 +436,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
 
       <UnlockDialog
         vault={unlockTarget}
+        hideVaultPaths={vaultSettings.hide_vault_paths}
         onClose={() => setUnlockTarget(null)}
         onUnlocked={async (unlocked) => {
           setUnlockTarget(null);

@@ -46,7 +46,9 @@ export const ToolsView: React.FC = () => {
   const [fileStatus, setFileStatus] = React.useState<string | null>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
 
-  // Cross-platform ZIP / 7z archive utility
+  // Cross-platform ZIP / 7z archive & AES-256 encryption engine
+  const [archiveFormat, setArchiveFormat] = React.useState<"zip" | "7z">("zip");
+  const [archivePassword, setArchivePassword] = React.useState("");
   const [archiveBusy, setArchiveBusy] = React.useState(false);
   const [archiveStatus, setArchiveStatus] = React.useState<string | null>(null);
   const [archiveError, setArchiveError] = React.useState<string | null>(null);
@@ -61,17 +63,27 @@ export const ToolsView: React.FC = () => {
   const [cmError, setCmError] = React.useState<string | null>(null);
   const [cmNotice, setCmNotice] = React.useState<string | null>(null);
 
-  const handleCompressFilesToZip = async () => {
+  const handleCompressFiles = async () => {
     setArchiveError(null);
     setArchiveStatus(null);
     const picked = await backend.pickFilesToImport();
     if (picked.length === 0) return;
-    const dstZip = await backend.pickExportDestination("cipherone-archive.zip");
-    if (!dstZip) return;
+    const ext = archiveFormat;
+    const dstPath = await backend.pickExportDestination(`cipherone-archive.${ext}`);
+    if (!dstPath) return;
     setArchiveBusy(true);
     try {
-      const saved = await backend.compressPathsToZip(picked, dstZip);
-      setArchiveStatus(`Created ZIP archive → ${saved}`);
+      const pw = archivePassword.length > 0 ? archivePassword : undefined;
+      const saved =
+        ext === "7z"
+          ? await backend.compressPathsTo7z(picked, dstPath, pw)
+          : await backend.compressPathsToZip(picked, dstPath, pw);
+      setArchiveStatus(
+        `${pw ? "AES-256 encrypted " : ""}Created .${ext} archive (${picked.length} file${
+          picked.length > 1 ? "s" : ""
+        }) → ${saved}`
+      );
+      if (pw) setArchivePassword("");
     } catch (err) {
       setArchiveError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -79,10 +91,11 @@ export const ToolsView: React.FC = () => {
     }
   };
 
-  const handleCompressFolderToZip = async () => {
+  const handleCompressFolder = async () => {
     setArchiveError(null);
     setArchiveStatus(null);
-    const folder = await backend.pickFolder("Select folder to compress into .zip");
+    const ext = archiveFormat;
+    const folder = await backend.pickFolder(`Select folder to compress into .${ext}`);
     if (!folder) return;
     const folderName =
       folder
@@ -90,12 +103,19 @@ export const ToolsView: React.FC = () => {
         .split(/[\\/]/)
         .filter(Boolean)
         .pop() || "folder";
-    const dstZip = await backend.pickExportDestination(`${folderName}.zip`);
-    if (!dstZip) return;
+    const dstPath = await backend.pickExportDestination(`${folderName}.${ext}`);
+    if (!dstPath) return;
     setArchiveBusy(true);
     try {
-      const saved = await backend.compressPathsToZip([folder], dstZip);
-      setArchiveStatus(`Compressed folder to ZIP → ${saved}`);
+      const pw = archivePassword.length > 0 ? archivePassword : undefined;
+      const saved =
+        ext === "7z"
+          ? await backend.compressPathsTo7z([folder], dstPath, pw)
+          : await backend.compressPathsToZip([folder], dstPath, pw);
+      setArchiveStatus(
+        `${pw ? "AES-256 encrypted " : ""}Compressed folder to .${ext} → ${saved}`
+      );
+      if (pw) setArchivePassword("");
     } catch (err) {
       setArchiveError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -112,8 +132,12 @@ export const ToolsView: React.FC = () => {
     if (!dstDir) return;
     setArchiveBusy(true);
     try {
-      const outDir = await backend.extractArchive(picked, dstDir);
-      setArchiveStatus(`Extracted archive safely → ${outDir}`);
+      const pw = archivePassword.length > 0 ? archivePassword : undefined;
+      const outDir = await backend.extractArchive(picked, dstDir, pw);
+      setArchiveStatus(
+        `${pw ? "Decrypted & extracted" : "Extracted"} archive safely → ${outDir}`
+      );
+      if (pw) setArchivePassword("");
     } catch (err) {
       setArchiveError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -273,29 +297,70 @@ export const ToolsView: React.FC = () => {
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:space-y-8 sm:p-8">
       <div>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          Archives, File Locker &amp; Cryptomator Interop
+          ZIP / 7z Encryption, CVZ Locker &amp; Cryptomator
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Compress &amp; extract <code>.zip</code> / <code>.7z</code> archives to any folder on iOS,
-          Android, Windows &amp; Linux, encrypt standalone <code>.cvxenc</code> files with custom
-          Argon2id parameters, or open Cryptomator Format 8 vaults.
+          Compress &amp; encrypt files or folders into standard <code>.zip</code> or{" "}
+          <code>.7z</code> (with or without AES-256 password), decrypt/extract them back, or use
+          the CVZ <code>.cvxenc</code> file locker and Cryptomator Format 8 reader.
         </p>
       </div>
 
-      {/* Cross-Platform ZIP / 7z Archive Utility */}
+      {/* Cross-Platform Standard ZIP / 7z Archive & AES-256 Encryption Engine */}
       <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <FileArchive className="h-5 w-5 text-primary" />
             <div>
-              <h2 className="text-base font-medium">ZIP &amp; 7z Archive Engine</h2>
+              <h2 className="text-base font-medium">ZIP &amp; 7z Archive &amp; AES-256 Engine</h2>
               <p className="text-xs text-muted-foreground">
-                Pure-Rust Deflate ZIP compressor &amp; ZIP / 7z extractor with Zip-Slip protection
-                and custom destination folder picker.
+                Create or extract standard <code>.zip</code> (WinZip AES-256) and <code>.7z</code>{" "}
+                (LZMA2 + AES-256 encrypted headers) — compatible with 7-Zip, Keka, macOS &amp;
+                Windows.
               </p>
             </div>
           </div>
-          <Badge variant="outline">iOS · Android · Desktop</Badge>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={archiveFormat === "zip" ? "secondary" : "ghost"}
+              onClick={() => setArchiveFormat("zip")}
+            >
+              .zip
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={archiveFormat === "7z" ? "secondary" : "ghost"}
+              onClick={() => setArchiveFormat("7z")}
+            >
+              .7z
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="archive-pw">
+            Archive Password (optional — leave blank for unencrypted, or enter for AES-256)
+          </Label>
+          <Input
+            id="archive-pw"
+            type="password"
+            value={archivePassword}
+            onChange={(e) => setArchivePassword(e.target.value)}
+            placeholder={
+              archiveFormat === "7z"
+                ? "Optional AES-256 password (encrypts data + filenames in .7z)"
+                : "Optional AES-256 password (leave empty for standard .zip)"
+            }
+            autoComplete="off"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            {archivePassword.length > 0
+              ? `AES-256 encryption active for .${archiveFormat} creation & decryption.`
+              : `No password entered — creates standard unencrypted .${archiveFormat} (or extracts unencrypted archives).`}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -303,19 +368,23 @@ export const ToolsView: React.FC = () => {
             type="button"
             variant="secondary"
             disabled={archiveBusy}
-            onClick={() => void handleCompressFilesToZip()}
+            onClick={() => void handleCompressFiles()}
           >
             <FileArchive className="h-4 w-4" />
-            {archiveBusy ? "Working…" : "Compress Files → .zip"}
+            {archiveBusy
+              ? "Working…"
+              : `${archivePassword ? "Encrypt" : "Compress"} Files → .${archiveFormat}`}
           </Button>
           <Button
             type="button"
             variant="secondary"
             disabled={archiveBusy}
-            onClick={() => void handleCompressFolderToZip()}
+            onClick={() => void handleCompressFolder()}
           >
             <FolderOpen className="h-4 w-4" />
-            {archiveBusy ? "Working…" : "Compress Folder → .zip"}
+            {archiveBusy
+              ? "Working…"
+              : `${archivePassword ? "Encrypt" : "Compress"} Folder → .${archiveFormat}`}
           </Button>
           <Button
             type="button"
@@ -324,7 +393,7 @@ export const ToolsView: React.FC = () => {
             onClick={() => void handleExtractArchive()}
           >
             <Download className="h-4 w-4" />
-            {archiveBusy ? "Working…" : "Extract .zip / .7z"}
+            {archiveBusy ? "Working…" : "Extract / Decrypt .zip or .7z"}
           </Button>
         </div>
 
@@ -334,14 +403,17 @@ export const ToolsView: React.FC = () => {
         )}
       </section>
 
-      {/* Standalone File Encryptor */}
+      {/* Standalone CVZ File Locker (.cvxenc) */}
       <section className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <FileArchive className="h-5 w-5 text-primary" />
-            <h2 className="text-base font-medium">
-              Standalone File Encryptor (.zip, .7z, any file)
-            </h2>
+            <Lock className="h-5 w-5 text-primary" />
+            <div>
+              <h2 className="text-base font-medium">CVZ Standalone File Locker (.cvxenc)</h2>
+              <p className="text-xs text-muted-foreground">
+                Optional CipherVault Argon2id + XChaCha20-Poly1305 container for any single file.
+              </p>
+            </div>
           </div>
           <div className="flex gap-1.5">
             <Button

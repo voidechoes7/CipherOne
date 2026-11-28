@@ -569,7 +569,7 @@ mod tests {
         )
         .unwrap();
         let restored = tmp.path().join("restored");
-        archive::extract_archive_auto(&dec_zip, &restored).unwrap();
+        archive::extract_archive_auto(&dec_zip, &restored, None).unwrap();
         assert_eq!(
             fs::read(restored.join("photos_folder/sample.txt")).unwrap(),
             b"synthetic-cloud-snapshot-payload"

@@ -30,10 +30,28 @@ pub struct KnownVault {
     pub path: String,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_clipboard_clear() -> u32 {
+    30
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: String,
     pub auto_lock_minutes: u32,
+    #[serde(default)]
+    pub hide_recent_vaults: bool,
+    #[serde(default)]
+    pub hide_vault_paths: bool,
+    #[serde(default = "default_true")]
+    pub secure_wipe_originals: bool,
+    #[serde(default = "default_true")]
+    pub confirm_before_move: bool,
+    #[serde(default = "default_clipboard_clear")]
+    pub clipboard_clear_seconds: u32,
 }
 
 impl Default for AppSettings {
@@ -41,6 +59,11 @@ impl Default for AppSettings {
         Self {
             theme: "neon-cyber".to_string(),
             auto_lock_minutes: 10,
+            hide_recent_vaults: false,
+            hide_vault_paths: false,
+            secure_wipe_originals: true,
+            confirm_before_move: true,
+            clipboard_clear_seconds: 30,
         }
     }
 }
@@ -95,6 +118,28 @@ pub fn default_archives_root() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// On iOS, reinstalling or updating an IPA assigns a new sandbox container UUID
+/// (`/private/var/mobile/Containers/Data/Application/<NEW-UUID>/Documents/CipherVault/...`).
+/// If a stored vault path no longer exists and matches the old container layout,
+/// rebase its suffix onto the active `storage_root()` so vaults remain accessible.
+fn relocate_ios_container_path(stored: &str) -> String {
+    let p = Path::new(stored);
+    if p.exists() {
+        return stored.to_string();
+    }
+    if let Ok(active_root) = storage_root() {
+        const MARKER: &str = "/Documents/CipherVault/";
+        if let Some(idx) = stored.find(MARKER) {
+            let suffix = &stored[idx + MARKER.len()..];
+            let candidate = active_root.join(suffix);
+            if candidate.exists() {
+                return candidate.to_string_lossy().to_string();
+            }
+        }
+    }
+    stored.to_string()
+}
+
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
     let raw = fs::read(path).map_err(|e| e.to_string())?;
     serde_json::from_slice(&raw).map_err(|e| e.to_string())
@@ -109,7 +154,19 @@ pub fn load() -> Vec<KnownVault> {
     let Ok(dir) = cfg_dir() else {
         return Vec::new();
     };
-    read_json(&dir.join(VAULTS_FILE)).unwrap_or_default()
+    let mut vaults: Vec<KnownVault> = read_json(&dir.join(VAULTS_FILE)).unwrap_or_default();
+    let mut changed = false;
+    for v in &mut vaults {
+        let relocated = relocate_ios_container_path(&v.path);
+        if relocated != v.path {
+            v.path = relocated;
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = save(&vaults);
+    }
+    vaults
 }
 
 pub fn save(vaults: &[KnownVault]) -> Result<(), String> {
@@ -145,6 +202,15 @@ pub fn remove(id: &str) -> Result<bool, String> {
         return Ok(true);
     }
     Ok(false)
+}
+
+pub fn clear_all() -> Result<usize, String> {
+    let vaults = load();
+    let count = vaults.len();
+    if count > 0 {
+        save(&[])?;
+    }
+    Ok(count)
 }
 
 pub fn safe_folder_name(path: &str) -> String {

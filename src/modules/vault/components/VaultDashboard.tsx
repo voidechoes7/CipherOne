@@ -1,5 +1,7 @@
 import * as React from "react";
 import {
+  Eye,
+  EyeOff,
   FolderOpen,
   FolderPlus,
   Lock,
@@ -16,6 +18,8 @@ import { Button } from "./ui/button";
 
 interface VaultDashboardProps {
   vaults: VaultInfo[];
+  hideRecentVaults?: boolean;
+  hideVaultPaths?: boolean;
   onCreateVault: () => void;
   onAddExisting: () => void;
   onRequestUnlock: (vault: VaultInfo) => void;
@@ -26,6 +30,8 @@ interface VaultDashboardProps {
 
 export const VaultDashboard: React.FC<VaultDashboardProps> = ({
   vaults,
+  hideRecentVaults = false,
+  hideVaultPaths = false,
   onCreateVault,
   onAddExisting,
   onRequestUnlock,
@@ -33,16 +39,18 @@ export const VaultDashboard: React.FC<VaultDashboardProps> = ({
   onLockVault,
   onRemoveVault,
 }) => {
+  const [tempReveal, setTempReveal] = React.useState(false);
   const unlockedCount = vaults.filter((v) => v.unlocked).length;
+  const listHidden = hideRecentVaults && !tempReveal;
 
   return (
-    <div className="hero-glow min-h-full">
+    <div className="hero-glow min-h-full overflow-x-hidden">
       <div className="mx-auto max-w-4xl space-y-6 p-4 md:space-y-8 md:p-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
               <Sparkles className="h-3 w-3" />
-              Fortress · CVZ v1 · v0.2.0
+              Fortress · CVZ v1 · v1.5.0
             </div>
             <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Encrypted Vaults</h1>
             <p className="text-sm text-muted-foreground">
@@ -62,15 +70,15 @@ export const VaultDashboard: React.FC<VaultDashboardProps> = ({
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 md:gap-4">
-          <div className="rounded-xl border border-border bg-card/85 p-3.5 shadow-sm md:p-4">
+          <div className="min-w-0 rounded-xl border border-border bg-card/85 p-3.5 shadow-sm md:p-4">
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               Vaults
             </div>
             <div className="mt-1 text-xl font-semibold tracking-tight md:text-2xl">
-              {vaults.length}
+              {listHidden ? "•" : vaults.length}
             </div>
           </div>
-          <div className="rounded-xl border border-border bg-card/85 p-3.5 shadow-sm md:p-4">
+          <div className="min-w-0 rounded-xl border border-border bg-card/85 p-3.5 shadow-sm md:p-4">
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               Unlocked
             </div>
@@ -78,13 +86,15 @@ export const VaultDashboard: React.FC<VaultDashboardProps> = ({
               <span
                 className={cn(
                   "h-2.5 w-2.5 rounded-full",
-                  unlockedCount > 0 ? "bg-primary shadow-[0_0_8px_hsl(var(--primary))]" : "bg-muted-foreground/40"
+                  unlockedCount > 0
+                    ? "bg-primary shadow-[0_0_8px_hsl(var(--primary))]"
+                    : "bg-muted-foreground/40"
                 )}
               />
               {unlockedCount}
             </div>
           </div>
-          <div className="rounded-xl border border-border bg-card/85 p-3.5 shadow-sm md:p-4">
+          <div className="min-w-0 rounded-xl border border-border bg-card/85 p-3.5 shadow-sm md:p-4">
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               KDF &amp; AEAD
             </div>
@@ -95,7 +105,28 @@ export const VaultDashboard: React.FC<VaultDashboardProps> = ({
           </div>
         </div>
 
-        {vaults.length === 0 ? (
+        {listHidden ? (
+          <div className="rounded-2xl border border-dashed border-primary/35 bg-card/80 p-8 text-center shadow-sm md:p-10">
+            <EyeOff className="mx-auto mb-3 h-10 w-10 text-primary/80" />
+            <p className="text-base font-semibold">Recent Vaults Hidden (Stealth Mode)</p>
+            <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-muted-foreground">
+              Your saved vault list is concealed for OPSEC privacy. Open any vault folder manually
+              or temporarily reveal the list for this session.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+              <Button onClick={onAddExisting}>
+                <FolderPlus className="h-4 w-4" />
+                Open Vault Folder
+              </Button>
+              {vaults.length > 0 && (
+                <Button variant="outline" onClick={() => setTempReveal(true)}>
+                  <Eye className="h-4 w-4" />
+                  Reveal ({vaults.length})
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : vaults.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-card/80 p-8 text-center shadow-sm md:p-12">
             <img
               src="/vault-logo.png"
@@ -120,6 +151,22 @@ export const VaultDashboard: React.FC<VaultDashboardProps> = ({
           </div>
         ) : (
           <div className="grid gap-3.5">
+            {hideRecentVaults && tempReveal && (
+              <div className="flex items-center justify-between rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs">
+                <span className="text-primary">
+                  Stealth Mode temporarily revealed for this session.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setTempReveal(false)}
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  Hide Again
+                </Button>
+              </div>
+            )}
             {vaults.map((v) => (
               <div
                 key={v.id}
@@ -146,7 +193,9 @@ export const VaultDashboard: React.FC<VaultDashboardProps> = ({
                     </Badge>
                     {v.summary && <Badge variant="outline">{v.summary.suite}</Badge>}
                   </div>
-                  <p className="truncate font-mono text-xs text-muted-foreground">{v.path}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    {hideVaultPaths ? `•••• / ${v.name}` : v.path}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2">

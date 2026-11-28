@@ -9,6 +9,7 @@ import {
   FileArchive,
   FileText,
   Folder,
+  FolderInput,
   FolderPlus,
   FolderUp,
   HardDrive,
@@ -51,6 +52,8 @@ interface TransferState {
 
 interface FileExplorerProps {
   vault: VaultInfo;
+  secureWipeOriginals?: boolean;
+  confirmBeforeMove?: boolean;
   transfer: TransferState | null;
   onLock: (vaultId: string) => void;
 }
@@ -67,6 +70,8 @@ function matchesFilter(entry: VaultEntry, filter: FilterKind): boolean {
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({
   vault,
+  secureWipeOriginals = true,
+  confirmBeforeMove = true,
   transfer,
   onLock,
 }) => {
@@ -78,6 +83,10 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [archiveBusy, setArchiveBusy] = React.useState(false);
+  const [pendingMove, setPendingMove] = React.useState<{
+    paths: string[];
+    label: string;
+  } | null>(null);
   const [preview, setPreview] = React.useState<{
     name: string;
     payload: PreviewPayload;
@@ -256,6 +265,73 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       setNotice(`Encrypted entire folder (${formatBytes(bytes)}) into ${cwd}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const executeMovePaths = async (paths: string[]) => {
+    setError(null);
+    setNotice(null);
+    setModalBusy(true);
+    try {
+      const res = await backend.movePathsIntoVault(vault.id, paths, cwd, secureWipeOriginals);
+      setPendingMove(null);
+      await loadDirectory(cwd);
+      if (res.originals_deleted > 0 && res.staged_only_count === 0) {
+        setNotice(
+          `Moved ${res.files_moved} file${res.files_moved !== 1 ? "s" : ""} (${formatBytes(
+            res.bytes_imported
+          )}) into ${cwd} & ${
+            secureWipeOriginals ? "zero-wiped" : "deleted"
+          } ${res.originals_deleted} original${res.originals_deleted !== 1 ? "s" : ""}.`
+        );
+      } else if (res.staged_only_count > 0) {
+        setNotice(
+          `Encrypted & verified ${res.files_moved} file${res.files_moved !== 1 ? "s" : ""} (${formatBytes(
+            res.bytes_imported
+          )}) into ${cwd}. Note: iOS file picker provides read-only copies for single files — use "Move Folder" on folders to delete originals directly.`
+        );
+      } else {
+        setNotice(
+          `Moved ${res.files_moved} file${res.files_moved !== 1 ? "s" : ""} (${formatBytes(
+            res.bytes_imported
+          )}) into ${cwd}.`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setModalBusy(false);
+    }
+  };
+
+  const handleMoveFiles = async () => {
+    setError(null);
+    setNotice(null);
+    const paths = await backend.pickFilesToImport();
+    if (paths.length === 0) return;
+    if (confirmBeforeMove) {
+      setPendingMove({
+        paths,
+        label: `${paths.length} selected file${paths.length > 1 ? "s" : ""}`,
+      });
+    } else {
+      await executeMovePaths(paths);
+    }
+  };
+
+  const handleMoveFolder = async () => {
+    setError(null);
+    setNotice(null);
+    const folder = await backend.pickFolder("Select folder to MOVE (encrypt & delete original)");
+    if (!folder) return;
+    const name = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+    if (confirmBeforeMove) {
+      setPendingMove({
+        paths: [folder],
+        label: `folder "${name}"`,
+      });
+    } else {
+      await executeMovePaths([folder]);
     }
   };
 
@@ -452,7 +528,11 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           </Button>
           <Button variant="outline" size="sm" onClick={() => void handleImportFolder()}>
             <FolderUp className="h-4 w-4" />
-            Import Folder
+            Copy Folder
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void handleMoveFolder()}>
+            <FolderInput className="h-4 w-4 text-primary" />
+            Move Folder
           </Button>
           <Button
             variant="outline"
@@ -472,9 +552,13 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             <Download className="h-4 w-4" />
             Export .zip
           </Button>
+          <Button variant="outline" size="sm" onClick={() => void handleMoveFiles()}>
+            <FolderInput className="h-4 w-4 text-primary" />
+            Move Files
+          </Button>
           <Button size="sm" onClick={() => void handleImportFiles()}>
             <Upload className="h-4 w-4" />
-            Import Files
+            Copy Files
           </Button>
           <Button variant="secondary" size="sm" onClick={() => onLock(vault.id)}>
             <Lock className="h-4 w-4" />
@@ -846,6 +930,44 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           <DialogFooter>
             <Button variant="outline" onClick={() => setPreview(null)}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Move-to-Vault Confirmation Dialog */}
+      <Dialog
+        open={Boolean(pendingMove)}
+        onOpenChange={(o) => !o && !modalBusy && setPendingMove(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Move into Encrypted Vault?</DialogTitle>
+            <DialogDescription>
+              CipherVault will encrypt <strong className="text-foreground">{pendingMove?.label}</strong>{" "}
+              into <code className="font-mono">{cwd}</code>, verify its exact size inside the vault,
+              and then{" "}
+              <strong className="text-foreground">
+                {secureWipeOriginals ? "zero-wipe (0x00) and delete" : "delete"}
+              </strong>{" "}
+              the unencrypted originals from disk.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={modalBusy}
+              onClick={() => setPendingMove(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={modalBusy}
+              onClick={() => pendingMove && void executeMovePaths(pendingMove.paths)}
+            >
+              {modalBusy ? "Moving & Verifying…" : "Move & Delete Original"}
             </Button>
           </DialogFooter>
         </DialogContent>

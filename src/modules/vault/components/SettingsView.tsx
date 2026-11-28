@@ -1,6 +1,6 @@
 import * as React from "react";
-import { CheckCircle2, Fingerprint, Lock, ShieldAlert } from "lucide-react";
-import { backend, type IntegrityReport, type VaultInfo } from "@/lib/api";
+import { CheckCircle2, EyeOff, Fingerprint, Lock, ShieldAlert, Trash2 } from "lucide-react";
+import { backend, type AppSettings, type IntegrityReport, type VaultInfo } from "@/lib/api";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -10,24 +10,26 @@ import { Separator } from "./ui/separator";
 
 interface SettingsViewProps {
   theme: ThemeId;
-  autoLockMinutes: number;
+  settings: AppSettings;
   vaults: VaultInfo[];
   biometricGateEnabled?: boolean;
   biometricLabel?: string;
   onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
   onThemeChange: (theme: ThemeId) => void;
-  onAutoLockChange: (minutes: number) => void;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onClearRecentVaults: () => Promise<number>;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
-  autoLockMinutes,
+  settings,
   vaults,
   biometricGateEnabled = false,
   biometricLabel = "Face ID",
   onToggleBiometricGate,
   onThemeChange,
-  onAutoLockChange,
+  onUpdateSettings,
+  onClearRecentVaults,
 }) => {
   const unlockedVaults = vaults.filter((v) => v.unlocked);
   const [selectedVaultId, setSelectedVaultId] = React.useState<string>(
@@ -39,6 +41,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [bioBusy, setBioBusy] = React.useState(false);
   const [bioError, setBioError] = React.useState<string | null>(null);
   const [bioNotice, setBioNotice] = React.useState<string | null>(null);
+  const [confirmClearRecent, setConfirmClearRecent] = React.useState(false);
+  const [clearNotice, setClearNotice] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!unlockedVaults.some((v) => v.id === selectedVaultId)) {
@@ -71,6 +75,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleClearRecents = async () => {
+    const removed = await onClearRecentVaults();
+    setConfirmClearRecent(false);
+    setClearNotice(
+      removed > 0
+        ? `Cleared ${removed} recent vault${removed > 1 ? "s" : ""} from list (encrypted folders on disk were NOT deleted).`
+        : "Recent vaults list is already empty."
+    );
+  };
+
   const handleVerify = async () => {
     if (!selectedVaultId) return;
     setVerifying(true);
@@ -91,8 +105,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings &amp; Verification</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Fortress Edition (Full Unlimited) — Liquid Glass themes, biometric access lock, session
-          auto-lock, and authenticated vault integrity checks.
+          Fortress Edition (Full Unlimited) — Liquid Glass themes, biometric access lock, stealth
+          OPSEC privacy, Move-to-Vault wiping, and authenticated vault integrity checks.
         </p>
       </div>
 
@@ -203,22 +217,159 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </>
       )}
 
-      <section className="space-y-3">
-        <h2 className="text-base font-medium">Auto-Lock Inactivity Timeout</h2>
-        <div className="max-w-xs space-y-1.5">
-          <Label htmlFor="autolock-select">Lock all vaults after inactivity</Label>
-          <Select
-            id="autolock-select"
-            value={String(autoLockMinutes)}
-            onChange={(e) => onAutoLockChange(Number(e.target.value))}
-          >
-            <option value="0">Disabled</option>
-            <option value="5">5 minutes</option>
-            <option value="10">10 minutes</option>
-            <option value="15">15 minutes</option>
-            <option value="30">30 minutes</option>
-            <option value="60">60 minutes</option>
-          </Select>
+      {/* Privacy & OPSEC Controls */}
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-base font-medium">
+            <EyeOff className="h-4 w-4 text-primary" />
+            Privacy, Stealth &amp; OPSEC Controls
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Conceal recent vaults, mask filesystem paths, and control secure zero-wiping when moving
+            files into an encrypted vault.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-border/80 bg-background/50 p-3">
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium">Hide Recent Vaults (Stealth Mode)</div>
+              <div className="text-xs text-muted-foreground">
+                Conceals the saved vaults list on the Vaults dashboard and sidebar until you open a
+                folder manually or tap Reveal.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.hide_recent_vaults}
+              onChange={(e) => void onUpdateSettings({ hide_recent_vaults: e.target.checked })}
+              className="mt-1 h-4 w-4 accent-primary"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-border/80 bg-background/50 p-3">
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium">Mask Full Vault Paths</div>
+              <div className="text-xs text-muted-foreground">
+                Hides full filesystem paths (<code>/private/var/mobile/...</code>) on vault cards
+                and unlock screens against shoulder-surfing.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.hide_vault_paths}
+              onChange={(e) => void onUpdateSettings({ hide_vault_paths: e.target.checked })}
+              className="mt-1 h-4 w-4 accent-primary"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-border/80 bg-background/50 p-3">
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium">Secure Zero-Wipe Originals on Move (0x00)</div>
+              <div className="text-xs text-muted-foreground">
+                When using <strong>Move to Vault</strong>, overwrites original files with zero bytes
+                before unlinking after verified encryption.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.secure_wipe_originals}
+              onChange={(e) => void onUpdateSettings({ secure_wipe_originals: e.target.checked })}
+              className="mt-1 h-4 w-4 accent-primary"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-border/80 bg-background/50 p-3">
+            <div className="space-y-0.5">
+              <div className="text-sm font-medium">Confirm Before Moving &amp; Deleting Originals</div>
+              <div className="text-xs text-muted-foreground">
+                Displays a safety confirmation modal before Move-to-Vault removes original files.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.confirm_before_move}
+              onChange={(e) => void onUpdateSettings({ confirm_before_move: e.target.checked })}
+              className="mt-1 h-4 w-4 accent-primary"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="autolock-select">Auto-Lock Inactivity Timeout</Label>
+            <Select
+              id="autolock-select"
+              value={String(settings.auto_lock_minutes)}
+              onChange={(e) => void onUpdateSettings({ auto_lock_minutes: Number(e.target.value) })}
+            >
+              <option value="0">Disabled</option>
+              <option value="2">2 minutes</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">60 minutes</option>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="clipboard-clear-select">Clipboard Auto-Clear</Label>
+            <Select
+              id="clipboard-clear-select"
+              value={String(settings.clipboard_clear_seconds)}
+              onChange={(e) =>
+                void onUpdateSettings({ clipboard_clear_seconds: Number(e.target.value) })
+              }
+            >
+              <option value="0">Off</option>
+              <option value="15">15 seconds</option>
+              <option value="30">30 seconds</option>
+              <option value="60">60 seconds</option>
+            </Select>
+          </div>
+        </div>
+
+        <div className="border-t border-border/70 pt-3">
+          {!confirmClearRecent ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={vaults.length === 0}
+              onClick={() => {
+                setClearNotice(null);
+                setConfirmClearRecent(true);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear Recent Vaults List ({vaults.length})
+            </Button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
+              <span className="flex-1 text-foreground">
+                Remove all {vaults.length} vault(s) from the recent list? Your encrypted vault
+                folders on disk will remain untouched.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setConfirmClearRecent(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={() => void handleClearRecents()}
+              >
+                Clear List
+              </Button>
+            </div>
+          )}
+          {clearNotice && <p className="mt-2 text-xs text-primary">{clearNotice}</p>}
         </div>
       </section>
 

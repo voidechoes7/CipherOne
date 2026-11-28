@@ -15,6 +15,7 @@ import { Label } from "./ui/label";
 
 interface UnlockDialogProps {
   vault: VaultInfo | null;
+  hideVaultPaths?: boolean;
   onClose: () => void;
   onUnlocked: (vault: VaultInfo) => void;
 }
@@ -23,6 +24,7 @@ type Mode = "password" | "recovery" | "reset";
 
 export const UnlockDialog: React.FC<UnlockDialogProps> = ({
   vault,
+  hideVaultPaths = false,
   onClose,
   onUnlocked,
 }) => {
@@ -83,7 +85,7 @@ export const UnlockDialog: React.FC<UnlockDialogProps> = ({
           <DialogHeader>
             <DialogTitle>Unlock {vault.name}</DialogTitle>
             <DialogDescription className="truncate font-mono text-xs">
-              {vault.path}
+              {hideVaultPaths ? `•••• / ${vault.name}` : vault.path}
             </DialogDescription>
           </DialogHeader>
 

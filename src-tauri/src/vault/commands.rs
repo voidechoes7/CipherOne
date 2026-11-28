@@ -319,6 +319,12 @@ pub fn vault_remove_vault_entry(
 }
 
 #[tauri::command]
+pub fn vault_clear_recent_vaults(state: State<'_, VaultAppState>) -> Result<usize, String> {
+    let _ = state.lock_all();
+    registry::clear_all()
+}
+
+#[tauri::command]
 pub async fn vault_unlock_vault(
     state: State<'_, VaultAppState>,
     vault_id: String,
@@ -1103,14 +1109,200 @@ pub async fn vault_import_archive(
     .map_err(|_| "background task failed".to_string())?
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MoveImportResult {
+    pub bytes_imported: u64,
+    pub files_moved: u64,
+    pub originals_deleted: u64,
+    pub staged_only_count: u64,
+}
+
+fn is_staged_temp_copy(path: &std::path::Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str() == "cipherone_picked")
+}
+
+/// Move files or folders into an unlocked vault:
+/// 1. Encrypt every file/folder into the vault.
+/// 2. Verify each encrypted entry exists with exact matching plaintext size (`vault.stat_entry`).
+/// 3. ONLY after verified encryption, securely zero-wipe (when `secure_wipe` is true) & delete originals.
+#[tauri::command]
+pub async fn vault_move_paths_into_vault(
+    app: AppHandle,
+    state: State<'_, VaultAppState>,
+    vault_id: String,
+    paths: Vec<String>,
+    dst_dir: String,
+    secure_wipe: Option<bool>,
+) -> Result<MoveImportResult, String> {
+    let session = state.get_session(&vault_id)?;
+    let vid = vault_id.clone();
+    let wipe = secure_wipe.unwrap_or(true);
+    let mut materialized = Vec::with_capacity(paths.len());
+    for p in paths {
+        let is_content_uri = p.trim().starts_with("content://");
+        let (disk_path, tmp_guard, staged_guard) = materialize_source_for_read(&app, &p)?;
+        let staged_only = is_content_uri || tmp_guard.is_some() || is_staged_temp_copy(&disk_path);
+        materialized.push((disk_path, tmp_guard, staged_guard, staged_only));
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let vault = session
+            .read()
+            .map_err(|_| "vault lock poisoned".to_string())?;
+        let base_dir = dst_dir.trim_end_matches('/');
+        let mut bytes_imported = 0u64;
+        let mut files_moved = 0u64;
+        let mut originals_deleted = 0u64;
+        let mut staged_only_count = 0u64;
+
+        #[allow(clippy::too_many_arguments)]
+        fn move_one(
+            vault: &Vault,
+            app: &AppHandle,
+            vid: &str,
+            disk_path: &std::path::Path,
+            vault_parent: &str,
+            staged_only: bool,
+            wipe: bool,
+            bytes_imported: &mut u64,
+            files_moved: &mut u64,
+            originals_deleted: &mut u64,
+            staged_only_count: &mut u64,
+        ) -> Result<bool, String> {
+            let meta = std::fs::symlink_metadata(disk_path).map_err(|e| e.to_string())?;
+            if meta.file_type().is_symlink() {
+                return Ok(false);
+            }
+            let name = disk_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| "invalid source filename".to_string())?;
+            let target_vpath = if vault_parent.is_empty() || vault_parent == "/" {
+                format!("/{name}")
+            } else {
+                format!("{vault_parent}/{name}")
+            };
+
+            if meta.is_dir() {
+                match vault.create_dir(&target_vpath) {
+                    Ok(()) | Err(cvz_core::VaultError::AlreadyExists) => {}
+                    Err(e) => return Err(e.to_string()),
+                }
+                let mut all_children_deleted = true;
+                let rd = std::fs::read_dir(disk_path).map_err(|e| e.to_string())?;
+                for entry in rd {
+                    let entry = entry.map_err(|e| e.to_string())?;
+                    let deleted = move_one(
+                        vault,
+                        app,
+                        vid,
+                        &entry.path(),
+                        &target_vpath,
+                        staged_only,
+                        wipe,
+                        bytes_imported,
+                        files_moved,
+                        originals_deleted,
+                        staged_only_count,
+                    )?;
+                    if !deleted {
+                        all_children_deleted = false;
+                    }
+                }
+                if !staged_only && all_children_deleted {
+                    let _ = std::fs::remove_dir(disk_path);
+                    return Ok(true);
+                }
+                Ok(false)
+            } else if meta.is_file() {
+                let expected_size = meta.len();
+                let mut cb = |done: u64, total: u64| {
+                    let _ = app.emit(
+                        "vault:transfer-progress",
+                        TransferProgress {
+                            vault_id: vid.to_string(),
+                            operation: "move".to_string(),
+                            done,
+                            total,
+                        },
+                    );
+                };
+                let written = vault
+                    .import_file(disk_path, &target_vpath, Some(&mut cb))
+                    .map_err(|e| e.to_string())?;
+                // Verify entry exists inside the vault with exact plaintext size before deleting original!
+                let stat = vault
+                    .stat_entry(&target_vpath)
+                    .map_err(|e| format!("Verification failed before delete: {e}"))?;
+                if stat.size != expected_size {
+                    return Err(format!(
+                        "Integrity size mismatch for '{name}' ({} != {}) — original preserved",
+                        stat.size, expected_size
+                    ));
+                }
+                *bytes_imported = bytes_imported.saturating_add(written);
+                *files_moved += 1;
+
+                if staged_only {
+                    *staged_only_count += 1;
+                    Ok(false)
+                } else {
+                    let removed = if wipe {
+                        path_guard::secure_zero_unlink(disk_path);
+                        !disk_path.exists()
+                    } else {
+                        std::fs::remove_file(disk_path).is_ok()
+                    };
+                    if removed {
+                        *originals_deleted += 1;
+                        Ok(true)
+                    } else {
+                        Ok(false)
+                    }
+                }
+            } else {
+                Ok(false)
+            }
+        }
+
+        for (disk_path, _tmp_guard, _staged_guard, staged_only) in materialized {
+            let _ = move_one(
+                &vault,
+                &app,
+                &vid,
+                &disk_path,
+                base_dir,
+                staged_only,
+                wipe,
+                &mut bytes_imported,
+                &mut files_moved,
+                &mut originals_deleted,
+                &mut staged_only_count,
+            )?;
+        }
+
+        Ok(MoveImportResult {
+            bytes_imported,
+            files_moved,
+            originals_deleted,
+            staged_only_count,
+        })
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
 #[tauri::command]
 pub async fn vault_compress_paths_to_zip(
     app: AppHandle,
     state: State<'_, VaultAppState>,
     src_paths: Vec<String>,
     dst_zip_path: Option<String>,
+    password: Option<String>,
 ) -> Result<String, String> {
     state.touch();
+    let password = password.map(Zeroizing::new);
     let dst = match dst_zip_path.filter(|s| !s.trim().is_empty()) {
         Some(p) => resolve_io_path(&app, &p)?,
         None => registry::default_archives_root()?
@@ -1124,7 +1316,47 @@ pub async fn vault_compress_paths_to_zip(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let paths: Vec<PathBuf> = materialized.iter().map(|(p, _, _)| p.clone()).collect();
-        let res = archive::zip_paths_to_file(&paths, &dst);
+        let res = archive::zip_paths_to_file_with_password(
+            &paths,
+            &dst,
+            password.as_deref().map(String::as_str),
+        );
+        drop(materialized);
+        res?;
+        Ok(dst_out)
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+pub async fn vault_compress_paths_to_7z(
+    app: AppHandle,
+    state: State<'_, VaultAppState>,
+    src_paths: Vec<String>,
+    dst_7z_path: Option<String>,
+    password: Option<String>,
+) -> Result<String, String> {
+    state.touch();
+    let password = password.map(Zeroizing::new);
+    let dst = match dst_7z_path.filter(|s| !s.trim().is_empty()) {
+        Some(p) => resolve_io_path(&app, &p)?,
+        None => registry::default_archives_root()?
+            .join(format!("cipherone-archive-{}.7z", timestamp_slug())),
+    };
+    path_guard::reject_symlink(&dst)?;
+    let dst_out = dst.to_string_lossy().to_string();
+    let mut materialized = Vec::with_capacity(src_paths.len());
+    for raw in src_paths {
+        materialized.push(materialize_source_for_read(&app, &raw)?);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths: Vec<PathBuf> = materialized.iter().map(|(p, _, _)| p.clone()).collect();
+        let res = archive::sevenz_paths_to_file_with_password(
+            &paths,
+            &dst,
+            password.as_deref().map(String::as_str),
+        );
         drop(materialized);
         res?;
         Ok(dst_out)
@@ -1139,8 +1371,10 @@ pub async fn vault_extract_archive(
     state: State<'_, VaultAppState>,
     src_archive_path: String,
     dst_dir: Option<String>,
+    password: Option<String>,
 ) -> Result<String, String> {
     state.touch();
+    let password = password.map(Zeroizing::new);
     let (src, _tmp_guard, _staged_guard) = materialize_source_for_read(&app, &src_archive_path)?;
     let dst = match dst_dir.filter(|s| !s.trim().is_empty()) {
         Some(p) => resolve_io_path(&app, &p)?,
@@ -1157,7 +1391,7 @@ pub async fn vault_extract_archive(
     let dst_out = dst.to_string_lossy().to_string();
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = (_tmp_guard, _staged_guard);
-        archive::extract_archive_auto(&src, &dst)?;
+        archive::extract_archive_auto(&src, &dst, password.as_deref().map(String::as_str))?;
         Ok(dst_out)
     })
     .await

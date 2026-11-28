@@ -55,7 +55,7 @@ fn add_fs_dir_recursive<W: Write + io::Seek>(
     writer: &mut ZipWriter<W>,
     src_dir: &Path,
     prefix: &str,
-    options: SimpleFileOptions,
+    options: zip::write::FileOptions<'_, ()>,
 ) -> Result<(), String> {
     let entries = fs::read_dir(src_dir).map_err(|e| format!("Failed to read folder: {e}"))?;
     let mut has_children = false;
@@ -95,8 +95,13 @@ fn add_fs_dir_recursive<W: Write + io::Seek>(
     Ok(())
 }
 
-/// Compress one or more local files/folders into an atomically written `.zip` archive.
-pub fn zip_paths_to_file(src_paths: &[PathBuf], dst_zip: &Path) -> Result<u64, String> {
+/// Compress one or more local files/folders into an atomically written `.zip` archive
+/// (unencrypted when `password` is `None`/empty, or standard WinZip AE-2 AES-256 when provided).
+pub fn zip_paths_to_file_with_password(
+    src_paths: &[PathBuf],
+    dst_zip: &Path,
+    password: Option<&str>,
+) -> Result<u64, String> {
     if src_paths.is_empty() {
         return Err("No source files or folders selected to compress".to_string());
     }
@@ -107,7 +112,12 @@ pub fn zip_paths_to_file(src_paths: &[PathBuf], dst_zip: &Path) -> Result<u64, S
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
 
     let tmp = NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let options = match password.filter(|p| !p.is_empty()) {
+        Some(pw) => SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .with_aes_encryption(zip::AesMode::Aes256, pw),
+        None => SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+    };
 
     {
         let mut writer = ZipWriter::new(tmp.as_file());
@@ -141,6 +151,80 @@ pub fn zip_paths_to_file(src_paths: &[PathBuf], dst_zip: &Path) -> Result<u64, S
     }
 
     finish_atomic_file(tmp, dst_zip)
+}
+
+/// Compress one or more local files/folders into an atomically written unencrypted `.zip` archive.
+pub fn zip_paths_to_file(src_paths: &[PathBuf], dst_zip: &Path) -> Result<u64, String> {
+    zip_paths_to_file_with_password(src_paths, dst_zip, None)
+}
+
+fn copy_tree_no_symlinks(src: &Path, dst: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(src)
+        .map_err(|e| format!("Cannot read source '{}': {e}", src.display()))?;
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(src).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = entry.file_name();
+            if name == "." || name == ".." {
+                continue;
+            }
+            copy_tree_no_symlinks(&entry.path(), &dst.join(name))?;
+        }
+    } else if meta.is_file() {
+        if let Some(p) = dst.parent() {
+            fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        fs::copy(src, dst).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Compress one or more local files/folders into an atomically written `.7z` archive
+/// (LZMA2 unencrypted when `password` is `None`/empty, or standard 7z AES-256 + encrypted headers when provided).
+pub fn sevenz_paths_to_file_with_password(
+    src_paths: &[PathBuf],
+    dst_7z: &Path,
+    password: Option<&str>,
+) -> Result<u64, String> {
+    if src_paths.is_empty() {
+        return Err("No source files or folders selected to compress".to_string());
+    }
+    let parent = dst_7z
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+
+    // Stage into a private RAII TempDir (skipping symlinks) so multi-file & folder names
+    // are preserved identically inside the .7z archive and automatically cleaned up on drop.
+    let stage = TempDir::new_in(parent).map_err(|e| e.to_string())?;
+    for src in src_paths {
+        let name = src
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("item");
+        copy_tree_no_symlinks(src, &stage.path().join(name))?;
+    }
+
+    let tmp = NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    {
+        let out_file = tmp.as_file().try_clone().map_err(|e| e.to_string())?;
+        if let Some(pw) = password.filter(|p| !p.is_empty()) {
+            sevenz_rust::compress_encypted(stage.path(), out_file, sevenz_rust::Password::from(pw))
+                .map_err(|e| format!("Failed creating encrypted 7z archive: {e}"))?;
+        } else {
+            sevenz_rust::compress(stage.path(), out_file)
+                .map_err(|e| format!("Failed creating 7z archive: {e}"))?;
+        }
+    }
+    drop(stage);
+
+    finish_atomic_file(tmp, dst_7z)
 }
 
 fn export_vault_dir_into_zip<W: Write + io::Seek>(
@@ -231,8 +315,13 @@ pub fn export_vault_to_zip(
     finish_atomic_file(tmp, dst_zip)
 }
 
-/// Extract a `.zip` archive into `dst_dir` with Zip-Slip, symlink, and size-bomb guards.
-pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String> {
+/// Extract a `.zip` archive (unencrypted or AES-256/ZipCrypto password-protected) into `dst_dir`
+/// with Zip-Slip, symlink, and size-bomb guards.
+pub fn extract_zip_to_dir(
+    src_zip: &Path,
+    dst_dir: &Path,
+    password: Option<&str>,
+) -> Result<u64, String> {
     crate::path_guard::reject_symlink(dst_dir)?;
     fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
     let file = File::open(src_zip).map_err(|e| format!("Failed to open ZIP archive: {e}"))?;
@@ -246,9 +335,28 @@ pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String>
         ));
     }
 
+    let pw_opt = password.filter(|p| !p.is_empty());
     let mut total_bytes = 0u64;
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let mut entry = if let Some(pw) = pw_opt {
+            archive.by_index_decrypt(i, pw.as_bytes()).map_err(|e| {
+                format!("Failed to decrypt ZIP entry (invalid password or corrupted archive): {e}")
+            })?
+        } else {
+            match archive.by_index(i) {
+                Ok(e) => e,
+                Err(zip::result::ZipError::UnsupportedArchive(msg))
+                    if msg.to_ascii_lowercase().contains("password") =>
+                {
+                    return Err(
+                        "This ZIP archive is password-protected. Enter the password to decrypt it."
+                            .to_string(),
+                    );
+                }
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+
         // Block Unix symlink entries (POSIX S_IFMT == S_IFLNK = 0o120000)
         if entry.is_symlink()
             || entry
@@ -277,7 +385,10 @@ pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String>
         let remaining = MAX_EXTRACTED_TOTAL_BYTES.saturating_sub(total_bytes);
         let mut limited = (&mut entry).take(remaining.saturating_add(1));
         let mut out_file = File::create(&out_path).map_err(|e| e.to_string())?;
-        let copied = io::copy(&mut limited, &mut out_file).map_err(|e| e.to_string())?;
+        let copied = io::copy(&mut limited, &mut out_file).map_err(|e| {
+            let _ = fs::remove_file(&out_path);
+            format!("Failed to extract ZIP entry (wrong password or corrupted data): {e}")
+        })?;
         if copied > remaining {
             let _ = fs::remove_file(&out_path);
             return Err("ZIP archive exceeds maximum safe uncompressed size (2 GiB)".to_string());
@@ -287,21 +398,35 @@ pub fn extract_zip_to_dir(src_zip: &Path, dst_dir: &Path) -> Result<u64, String>
     Ok(total_bytes)
 }
 
-/// Extract a `.7z` archive into `dst_dir` using pure-Rust `sevenz-rust` with Zip-Slip & symlink guards.
-pub fn extract_7z_to_dir(src_7z: &Path, dst_dir: &Path) -> Result<u64, String> {
+/// Extract a `.7z` archive (unencrypted or AES-256 password-protected) into `dst_dir`
+/// using pure-Rust `sevenz-rust` with Zip-Slip & symlink guards.
+pub fn extract_7z_to_dir(
+    src_7z: &Path,
+    dst_dir: &Path,
+    password: Option<&str>,
+) -> Result<u64, String> {
     crate::path_guard::reject_symlink(dst_dir)?;
     fs::create_dir_all(dst_dir).map_err(|e| e.to_string())?;
+    let file = File::open(src_7z).map_err(|e| format!("Failed to open 7z archive: {e}"))?;
+    let pwd = match password.filter(|p| !p.is_empty()) {
+        Some(pw) => sevenz_rust::Password::from(pw),
+        None => sevenz_rust::Password::empty(),
+    };
     let mut total_bytes = 0u64;
     let mut file_count = 0usize;
 
-    sevenz_rust::decompress_file_with_extract_fn(src_7z, dst_dir, |entry, reader, _| {
+    sevenz_rust::decompress_with_extract_fn_and_password(file, dst_dir, pwd, |entry, reader, _| {
         file_count += 1;
         if file_count > MAX_EXTRACTED_FILES {
             return Err(sevenz_rust::Error::other(
                 "Archive contains too many entries",
             ));
         }
-        let rel = sanitize_archive_rel_path(entry.name())
+        let raw_name = entry.name();
+        if entry.is_directory() && (raw_name.is_empty() || raw_name == "." || raw_name == "./") {
+            return Ok(true);
+        }
+        let rel = sanitize_archive_rel_path(raw_name)
             .map_err(|_| sevenz_rust::Error::other("Unsafe archive entry path blocked"))?;
         let out_path = dst_dir.join(rel);
         crate::path_guard::reject_symlink_chain(dst_dir, &out_path).map_err(|_| {
@@ -330,13 +455,17 @@ pub fn extract_7z_to_dir(src_7z: &Path, dst_dir: &Path) -> Result<u64, String> {
         total_bytes = total_bytes.saturating_add(copied);
         Ok(true)
     })
-    .map_err(|e| format!("Failed to extract 7z archive: {e}"))?;
+    .map_err(|e| format!("Failed to extract 7z archive (check password if encrypted): {e}"))?;
 
     Ok(total_bytes)
 }
 
-/// Extract either `.zip` or `.7z` archive based on file extension / magic bytes.
-pub fn extract_archive_auto(src_archive: &Path, dst_dir: &Path) -> Result<u64, String> {
+/// Extract either `.zip` or `.7z` archive (with optional password) based on file extension / magic bytes.
+pub fn extract_archive_auto(
+    src_archive: &Path,
+    dst_dir: &Path,
+    password: Option<&str>,
+) -> Result<u64, String> {
     let ext = src_archive
         .extension()
         .and_then(|s| s.to_str())
@@ -344,10 +473,10 @@ pub fn extract_archive_auto(src_archive: &Path, dst_dir: &Path) -> Result<u64, S
         .unwrap_or_default();
 
     if ext == "7z" {
-        return extract_7z_to_dir(src_archive, dst_dir);
+        return extract_7z_to_dir(src_archive, dst_dir, password);
     }
     if ext == "zip" {
-        return extract_zip_to_dir(src_archive, dst_dir);
+        return extract_zip_to_dir(src_archive, dst_dir, password);
     }
 
     // Fallback: inspect magic bytes
@@ -355,9 +484,9 @@ pub fn extract_archive_auto(src_archive: &Path, dst_dir: &Path) -> Result<u64, S
     let mut f = File::open(src_archive).map_err(|e| format!("Failed to open archive: {e}"))?;
     let n = f.read(&mut header).map_err(|e| e.to_string())?;
     if n >= 6 && header == [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C] {
-        extract_7z_to_dir(src_archive, dst_dir)
+        extract_7z_to_dir(src_archive, dst_dir, password)
     } else if n >= 2 && header[0] == b'P' && header[1] == b'K' {
-        extract_zip_to_dir(src_archive, dst_dir)
+        extract_zip_to_dir(src_archive, dst_dir, password)
     } else {
         Err("Unsupported archive format (expected .zip or .7z)".to_string())
     }
@@ -407,7 +536,7 @@ pub fn import_archive_into_vault(
     dst_vault_dir: &str,
 ) -> Result<u64, String> {
     let tmp_dir = TempDir::new().map_err(|e| e.to_string())?;
-    let _ = extract_archive_auto(src_archive, tmp_dir.path())?;
+    let _ = extract_archive_auto(src_archive, tmp_dir.path(), None)?;
     import_extracted_dir_into_vault(vault, tmp_dir.path(), dst_vault_dir)
 }
 
@@ -441,7 +570,7 @@ mod tests {
         assert!(archive_path.exists());
 
         let out_dir = dir.path().join("restored");
-        let extracted = extract_archive_auto(&archive_path, &out_dir).unwrap();
+        let extracted = extract_archive_auto(&archive_path, &out_dir, None).unwrap();
         assert_eq!(extracted, 24 + 4096);
         assert_eq!(
             fs::read(out_dir.join("sample_folder/hello.txt")).unwrap(),
@@ -450,6 +579,79 @@ mod tests {
         assert_eq!(
             fs::read(out_dir.join("sample_folder/sub/nested.bin")).unwrap(),
             vec![42u8; 4096]
+        );
+    }
+
+    #[test]
+    fn zip_aes256_encrypted_roundtrip_and_wrong_password_rejected() {
+        let dir = TempDir::new().unwrap();
+        let src_folder = dir.path().join("secret_docs");
+        fs::create_dir_all(&src_folder).unwrap();
+        fs::write(src_folder.join("note.txt"), b"encrypted-zip-payload-2026").unwrap();
+
+        let enc_zip = dir.path().join("protected.zip");
+        let sz =
+            zip_paths_to_file_with_password(&[src_folder], &enc_zip, Some("StrongZipPass2026!"))
+                .unwrap();
+        assert!(sz > 0);
+
+        let out_no_pw = dir.path().join("out_no_pw");
+        assert!(extract_archive_auto(&enc_zip, &out_no_pw, None).is_err());
+
+        let out_bad_pw = dir.path().join("out_bad_pw");
+        assert!(extract_archive_auto(&enc_zip, &out_bad_pw, Some("WrongPassword")).is_err());
+
+        let out_ok = dir.path().join("out_ok");
+        let extracted =
+            extract_archive_auto(&enc_zip, &out_ok, Some("StrongZipPass2026!")).unwrap();
+        assert_eq!(extracted, 26);
+        assert_eq!(
+            fs::read(out_ok.join("secret_docs/note.txt")).unwrap(),
+            b"encrypted-zip-payload-2026"
+        );
+    }
+
+    #[test]
+    fn sevenz_plain_and_aes256_encrypted_roundtrip() {
+        let dir = TempDir::new().unwrap();
+        let src_folder = dir.path().join("archive_7z_src");
+        fs::create_dir_all(src_folder.join("nested")).unwrap();
+        fs::write(src_folder.join("readme.txt"), b"hello-7z-world").unwrap();
+        fs::write(src_folder.join("nested/data.bin"), vec![0xABu8; 2048]).unwrap();
+
+        // Plain 7z
+        let plain_7z = dir.path().join("plain.7z");
+        let sz_plain =
+            sevenz_paths_to_file_with_password(std::slice::from_ref(&src_folder), &plain_7z, None)
+                .unwrap();
+        assert!(sz_plain > 0);
+        let out_plain = dir.path().join("out_plain_7z");
+        let ext_plain = extract_archive_auto(&plain_7z, &out_plain, None).unwrap();
+        assert_eq!(ext_plain, 14 + 2048);
+        assert_eq!(
+            fs::read(out_plain.join("archive_7z_src/readme.txt")).unwrap(),
+            b"hello-7z-world"
+        );
+
+        // AES-256 encrypted 7z (with encrypted headers)
+        let enc_7z = dir.path().join("secret.7z");
+        let sz_enc = sevenz_paths_to_file_with_password(
+            &[src_folder],
+            &enc_7z,
+            Some("SevenZStrongPass2026!"),
+        )
+        .unwrap();
+        assert!(sz_enc > 0);
+
+        let out_wrong = dir.path().join("out_wrong_7z");
+        assert!(extract_archive_auto(&enc_7z, &out_wrong, Some("BadPassword")).is_err());
+
+        let out_ok = dir.path().join("out_ok_7z");
+        let ext_ok = extract_archive_auto(&enc_7z, &out_ok, Some("SevenZStrongPass2026!")).unwrap();
+        assert_eq!(ext_ok, 14 + 2048);
+        assert_eq!(
+            fs::read(out_ok.join("archive_7z_src/nested/data.bin")).unwrap(),
+            vec![0xABu8; 2048]
         );
     }
 
@@ -466,8 +668,8 @@ mod tests {
             writer.finish().unwrap();
         }
         let out_dir = dir.path().join("out");
-        let err =
-            extract_zip_to_dir(&bad_zip, &out_dir).expect_err("symlink entry must be rejected");
+        let err = extract_zip_to_dir(&bad_zip, &out_dir, None)
+            .expect_err("symlink entry must be rejected");
         assert!(err.contains("symlink"), "unexpected error: {err}");
         assert!(!out_dir.join("escape_link").exists());
     }

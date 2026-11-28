@@ -53,6 +53,18 @@ export interface PreviewPayload {
 export interface AppSettings {
   theme: string;
   auto_lock_minutes: number;
+  hide_recent_vaults: boolean;
+  hide_vault_paths: boolean;
+  secure_wipe_originals: boolean;
+  confirm_before_move: boolean;
+  clipboard_clear_seconds: number;
+}
+
+export interface MoveImportResult {
+  bytes_imported: number;
+  files_moved: number;
+  originals_deleted: number;
+  staged_only_count: number;
 }
 
 export interface MountInfo {
@@ -139,6 +151,7 @@ export interface Backend {
   }): Promise<CreateVaultResult>;
   registerExistingVault(path: string, name?: string): Promise<void>;
   removeVaultEntry(vaultId: string): Promise<boolean>;
+  clearRecentVaults(): Promise<number>;
   unlockVault(vaultId: string, password: string): Promise<VaultInfo>;
   unlockVaultWithRecovery(vaultId: string, recoveryKey: string): Promise<VaultInfo>;
   resetPasswordWithRecovery(args: {
@@ -163,6 +176,12 @@ export interface Backend {
   createDir(vaultId: string, path: string): Promise<void>;
   importFile(vaultId: string, srcPath: string, dstVaultPath: string): Promise<number>;
   importPaths(vaultId: string, paths: string[], dstDir: string): Promise<number>;
+  movePathsIntoVault(
+    vaultId: string,
+    paths: string[],
+    dstDir: string,
+    secureWipe?: boolean
+  ): Promise<MoveImportResult>;
   exportFile(vaultId: string, srcVaultPath: string, dstPath: string): Promise<number>;
   exportDir(vaultId: string, srcVaultDir: string, dstParentDir: string): Promise<number>;
   previewFile(vaultId: string, path: string): Promise<PreviewPayload>;
@@ -203,8 +222,9 @@ export interface Backend {
     dstPath?: string;
   }): Promise<string>;
   importArchive(vaultId: string, srcArchivePath: string, dstVaultDir: string): Promise<number>;
-  compressPathsToZip(paths: string[], dstZipPath?: string): Promise<string>;
-  extractArchive(srcArchivePath: string, dstDir?: string): Promise<string>;
+  compressPathsToZip(paths: string[], dstZipPath?: string, password?: string): Promise<string>;
+  compressPathsTo7z(paths: string[], dst7zPath?: string, password?: string): Promise<string>;
+  extractArchive(srcArchivePath: string, dstDir?: string, password?: string): Promise<string>;
   listBackupProfiles(): Promise<BackupProfileSummary[]>;
   saveBackupProfile(input: BackupProfileInput): Promise<BackupProfileSummary>;
   deleteBackupProfile(profileId: string): Promise<boolean>;
@@ -252,6 +272,7 @@ const tauriBackend: Backend = {
     await invoke("vault_register_existing_vault", { path, name: name ?? null });
   },
   removeVaultEntry: (vaultId) => invoke<boolean>("vault_remove_vault_entry", { vaultId }),
+  clearRecentVaults: () => invoke<number>("vault_clear_recent_vaults"),
   unlockVault: (vaultId, password) =>
     invoke<VaultInfo>("vault_unlock_vault", { vaultId, password }),
   unlockVaultWithRecovery: (vaultId, recoveryKey) =>
@@ -282,6 +303,13 @@ const tauriBackend: Backend = {
     invoke<number>("vault_import_file", { vaultId, srcPath, dstVaultPath }),
   importPaths: (vaultId, paths, dstDir) =>
     invoke<number>("vault_import_paths", { vaultId, paths, dstDir }),
+  movePathsIntoVault: (vaultId, paths, dstDir, secureWipe) =>
+    invoke<MoveImportResult>("vault_move_paths_into_vault", {
+      vaultId,
+      paths,
+      dstDir,
+      secureWipe: secureWipe ?? true,
+    }),
   exportFile: (vaultId, srcVaultPath, dstPath) =>
     invoke<number>("vault_export_file", { vaultId, srcVaultPath, dstPath }),
   exportDir: (vaultId, srcVaultDir, dstParentDir) =>
@@ -333,15 +361,23 @@ const tauriBackend: Backend = {
     }),
   importArchive: (vaultId, srcArchivePath, dstVaultDir) =>
     invoke<number>("vault_import_archive", { vaultId, srcArchivePath, dstVaultDir }),
-  compressPathsToZip: (paths, dstZipPath) =>
+  compressPathsToZip: (paths, dstZipPath, password) =>
     invoke<string>("vault_compress_paths_to_zip", {
       srcPaths: paths,
       dstZipPath: dstZipPath ?? null,
+      password: password && password.length > 0 ? password : null,
     }),
-  extractArchive: (srcArchivePath, dstDir) =>
+  compressPathsTo7z: (paths, dst7zPath, password) =>
+    invoke<string>("vault_compress_paths_to_7z", {
+      srcPaths: paths,
+      dst7zPath: dst7zPath ?? null,
+      password: password && password.length > 0 ? password : null,
+    }),
+  extractArchive: (srcArchivePath, dstDir, password) =>
     invoke<string>("vault_extract_archive", {
       srcArchivePath,
       dstDir: dstDir ?? null,
+      password: password && password.length > 0 ? password : null,
     }),
   listBackupProfiles: () => invoke<BackupProfileSummary[]>("vault_list_backup_profiles"),
   saveBackupProfile: (input) =>
@@ -496,7 +532,15 @@ const tauriBackend: Backend = {
 };
 
 function createBrowserMockBackend(): Backend {
-  let settings: AppSettings = { theme: "obsidian-dark", auto_lock_minutes: 10 };
+  let settings: AppSettings = {
+    theme: "obsidian-dark",
+    auto_lock_minutes: 10,
+    hide_recent_vaults: false,
+    hide_vault_paths: false,
+    secure_wipe_originals: true,
+    confirm_before_move: true,
+    clipboard_clear_seconds: 30,
+  };
   const vaults: VaultInfo[] = [
     {
       id: "mock-1",
@@ -563,6 +607,11 @@ function createBrowserMockBackend(): Backend {
       }
       return false;
     },
+    clearRecentVaults: async () => {
+      const n = vaults.length;
+      vaults.splice(0, vaults.length);
+      return n;
+    },
     unlockVault: async (vaultId) => {
       const v = vaults.find((x) => x.id === vaultId);
       if (!v) throw new Error("vault not found");
@@ -623,6 +672,12 @@ function createBrowserMockBackend(): Backend {
     },
     importFile: async () => 1024,
     importPaths: async () => 1024,
+    movePathsIntoVault: async () => ({
+      bytes_imported: 1024,
+      files_moved: 1,
+      originals_deleted: 1,
+      staged_only_count: 0,
+    }),
     exportFile: async () => 1024,
     exportDir: async () => 4096,
     previewFile: async () => ({
@@ -665,6 +720,7 @@ function createBrowserMockBackend(): Backend {
     exportEncryptedZip: async () => "/synthetic/CipherVault/archives/vault-export.zip.cvxenc",
     importArchive: async () => 2048,
     compressPathsToZip: async () => "/synthetic/CipherVault/archives/archive.zip",
+    compressPathsTo7z: async () => "/synthetic/CipherVault/archives/archive.7z",
     extractArchive: async () => "/synthetic/CipherVault/exports/extracted",
     listBackupProfiles: async () => [...backupProfiles],
     saveBackupProfile: async (input) => {
