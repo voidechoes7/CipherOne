@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   AlertTriangle,
   ArrowUp,
+  ChevronDown,
   Download,
   ExternalLink,
   Eye,
@@ -28,6 +29,8 @@ import {
   type VaultInfo,
 } from "@/lib/api";
 import { formatBytes, formatDate, joinPath, parentPath } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { UiLayoutId } from "../../../lib/uiLayoutPrefs";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import {
@@ -52,6 +55,7 @@ interface TransferState {
 
 interface FileExplorerProps {
   vault: VaultInfo;
+  uiLayout?: UiLayoutId;
   secureWipeOriginals?: boolean;
   confirmBeforeMove?: boolean;
   transfer: TransferState | null;
@@ -70,6 +74,7 @@ function matchesFilter(entry: VaultEntry, filter: FilterKind): boolean {
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({
   vault,
+  uiLayout = "classic",
   secureWipeOriginals = true,
   confirmBeforeMove = true,
   transfer,
@@ -83,6 +88,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [archiveBusy, setArchiveBusy] = React.useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = React.useState(false);
   const [pendingMove, setPendingMove] = React.useState<{
     paths: string[];
     label: string;
@@ -472,99 +478,301 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       )}
 
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-6 sm:py-4">
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{vault.name}</h1>
-            {vault.summary && <Badge variant="outline">{vault.summary.suite}</Badge>}
+      <header className="flex flex-col gap-3 border-b border-border px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className={cn("truncate font-semibold tracking-tight", uiLayout === "touch-bento" ? "text-xl font-extrabold" : "text-lg")}>
+                {vault.name}
+              </h1>
+              {vault.summary && <Badge variant="outline">{vault.summary.suite}</Badge>}
+            </div>
+            <nav className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" aria-label="Breadcrumb">
+              <button
+                type="button"
+                className="hover:text-foreground"
+                onClick={() => {
+                  setSearchQuery("");
+                  setCwd("/");
+                }}
+              >
+                Root
+              </button>
+              {crumbs.map((part, idx) => {
+                const pathTo = `/${crumbs.slice(0, idx + 1).join("/")}`;
+                return (
+                  <React.Fragment key={pathTo}>
+                    <span>/</span>
+                    <button
+                      type="button"
+                      className="hover:text-foreground"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setCwd(pathTo);
+                      }}
+                    >
+                      {part}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </nav>
           </div>
-          <nav className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground" aria-label="Breadcrumb">
-            <button
-              type="button"
-              className="hover:text-foreground"
-              onClick={() => {
-                setSearchQuery("");
-                setCwd("/");
-              }}
-            >
-              Root
-            </button>
-            {crumbs.map((part, idx) => {
-              const pathTo = `/${crumbs.slice(0, idx + 1).join("/")}`;
-              return (
-                <React.Fragment key={pathTo}>
-                  <span>/</span>
-                  <button
-                    type="button"
-                    className="hover:text-foreground"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setCwd(pathTo);
-                    }}
-                  >
-                    {part}
-                  </button>
-                </React.Fragment>
-              );
-            })}
-          </nav>
+
+          {uiLayout === "classic" ? (
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              {cwd !== "/" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCwd(parentPath(cwd))}
+                  aria-label="Go to parent directory"
+                >
+                  <ArrowUp className="h-4 w-4" />
+                  Up
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={openNewFolderModal}>
+                <FolderPlus className="h-4 w-4" />
+                New Folder
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void handleImportFolder()}>
+                <FolderUp className="h-4 w-4" />
+                Copy Folder
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void handleMoveFolder()}>
+                <FolderInput className="h-4 w-4 text-primary" />
+                Move Folder
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={archiveBusy}
+                onClick={() => void handleImportArchive()}
+              >
+                <FileArchive className="h-4 w-4" />
+                Import .zip/.7z
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={archiveBusy}
+                onClick={() => void handleExportZip()}
+              >
+                <Download className="h-4 w-4" />
+                Export .zip
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void handleMoveFiles()}>
+                <FolderInput className="h-4 w-4 text-primary" />
+                Move Files
+              </Button>
+              <Button size="sm" onClick={() => void handleImportFiles()}>
+                <Upload className="h-4 w-4" />
+                Copy Files
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => onLock(vault.id)}>
+                <Lock className="h-4 w-4" />
+                Lock
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              {cwd !== "/" && (
+                <button
+                  type="button"
+                  onClick={() => setCwd(parentPath(cwd))}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 border border-border bg-card px-3.5 text-xs font-bold transition hover:bg-accent active:scale-95",
+                    uiLayout === "touch-bento" ? "h-11 rounded-2xl" : uiLayout === "neo-studio" ? "h-10 rounded-full" : "h-10 rounded-xl"
+                  )}
+                >
+                  <ArrowUp className="h-4 w-4" />
+                  Back
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onLock(vault.id)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 border border-border bg-secondary px-4 text-xs font-bold text-secondary-foreground transition hover:brightness-110 active:scale-95",
+                  uiLayout === "touch-bento" ? "h-11 rounded-2xl" : uiLayout === "neo-studio" ? "h-10 rounded-full" : "h-10 rounded-xl"
+                )}
+              >
+                <Lock className="h-4 w-4 text-primary" />
+                Lock Vault
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {cwd !== "/" && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCwd(parentPath(cwd))}
-              aria-label="Go to parent directory"
+        {/* Bitwarden Pro & Neo Studio: Clean Primary Action Bar + Practical Expandable Menu */}
+        {(uiLayout === "vault-pro" || uiLayout === "neo-studio") && (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <button
+                type="button"
+                onClick={() => void handleImportFiles()}
+                className={cn(
+                  "inline-flex h-11 items-center justify-center gap-2 bg-primary px-4 text-xs font-bold text-primary-foreground shadow-sm transition hover:brightness-110 active:scale-95 sm:text-sm",
+                  uiLayout === "neo-studio" ? "rounded-full" : "rounded-xl"
+                )}
+              >
+                <Upload className="h-4.5 w-4.5" />
+                <span>Copy Files</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleMoveFiles()}
+                className={cn(
+                  "inline-flex h-11 items-center justify-center gap-2 border border-primary/45 bg-primary/10 px-4 text-xs font-bold text-primary transition hover:bg-primary/20 active:scale-95 sm:text-sm",
+                  uiLayout === "neo-studio" ? "rounded-full" : "rounded-xl"
+                )}
+              >
+                <FolderInput className="h-4.5 w-4.5" />
+                <span>Move Files</span>
+              </button>
+              <button
+                type="button"
+                onClick={openNewFolderModal}
+                className={cn(
+                  "inline-flex h-11 items-center justify-center gap-2 border border-border bg-card px-4 text-xs font-bold text-foreground transition hover:bg-accent active:scale-95 sm:text-sm",
+                  uiLayout === "neo-studio" ? "rounded-full" : "rounded-xl"
+                )}
+              >
+                <FolderPlus className="h-4.5 w-4.5 text-primary" />
+                <span>New Folder</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-expanded={moreMenuOpen}
+                className={cn(
+                  "inline-flex h-11 items-center justify-center gap-1.5 border border-border bg-card px-4 text-xs font-bold text-foreground transition hover:bg-accent active:scale-95 sm:text-sm",
+                  uiLayout === "neo-studio" ? "rounded-full" : "rounded-xl",
+                  moreMenuOpen && "border-primary/60 bg-accent"
+                )}
+              >
+                <span>Folders &amp; ZIP</span>
+                <ChevronDown className={cn("h-4 w-4 transition-transform", moreMenuOpen && "rotate-180")} />
+              </button>
+            </div>
+
+            {moreMenuOpen && (
+              <div className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card/90 p-2.5 shadow-sm sm:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleImportFolder();
+                  }}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-xs font-bold transition hover:border-primary/50"
+                >
+                  <FolderUp className="h-4 w-4 text-primary" />
+                  <span>Copy Folder</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleMoveFolder();
+                  }}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/10 px-3 text-xs font-bold text-primary transition hover:bg-primary/20"
+                >
+                  <FolderInput className="h-4 w-4" />
+                  <span>Move Folder</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={archiveBusy}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleImportArchive();
+                  }}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-xs font-bold transition hover:border-primary/50 disabled:opacity-50"
+                >
+                  <FileArchive className="h-4 w-4 text-primary" />
+                  <span>Import .zip/.7z</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={archiveBusy}
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleExportZip();
+                  }}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-xs font-bold transition hover:border-primary/50 disabled:opacity-50"
+                >
+                  <Download className="h-4 w-4 text-primary" />
+                  <span>Export .zip</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Touch Pro (Bento XL): Big Ergonomic 1-Tap Action Tile Grid */}
+        {uiLayout === "touch-bento" && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => void handleImportFiles()}
+              className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-primary px-3 text-xs font-extrabold text-primary-foreground shadow-sm transition active:scale-95"
             >
-              <ArrowUp className="h-4 w-4" />
-              Up
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={openNewFolderModal}>
-            <FolderPlus className="h-4 w-4" />
-            New Folder
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void handleImportFolder()}>
-            <FolderUp className="h-4 w-4" />
-            Copy Folder
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void handleMoveFolder()}>
-            <FolderInput className="h-4 w-4 text-primary" />
-            Move Folder
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={archiveBusy}
-            onClick={() => void handleImportArchive()}
-          >
-            <FileArchive className="h-4 w-4" />
-            Import .zip/.7z
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={archiveBusy}
-            onClick={() => void handleExportZip()}
-          >
-            <Download className="h-4 w-4" />
-            Export .zip
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void handleMoveFiles()}>
-            <FolderInput className="h-4 w-4 text-primary" />
-            Move Files
-          </Button>
-          <Button size="sm" onClick={() => void handleImportFiles()}>
-            <Upload className="h-4 w-4" />
-            Copy Files
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => onLock(vault.id)}>
-            <Lock className="h-4 w-4" />
-            Lock
-          </Button>
-        </div>
+              <Upload className="h-5 w-5 shrink-0" />
+              <span>Copy Files</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleMoveFiles()}
+              className="flex h-14 items-center justify-center gap-2 rounded-2xl border-2 border-primary/50 bg-primary/12 px-3 text-xs font-extrabold text-primary transition active:scale-95"
+            >
+              <FolderInput className="h-5 w-5 shrink-0" />
+              <span>Move Files</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleImportFolder()}
+              className="flex h-13 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-3 text-xs font-bold transition active:scale-95"
+            >
+              <FolderUp className="h-4.5 w-4.5 shrink-0 text-primary" />
+              <span>Copy Folder</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleMoveFolder()}
+              className="flex h-13 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-3 text-xs font-bold transition active:scale-95"
+            >
+              <FolderInput className="h-4.5 w-4.5 shrink-0 text-primary" />
+              <span>Move Folder</span>
+            </button>
+            <button
+              type="button"
+              onClick={openNewFolderModal}
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-3 text-xs font-bold transition active:scale-95"
+            >
+              <FolderPlus className="h-4.5 w-4.5 shrink-0 text-primary" />
+              <span>New Folder</span>
+            </button>
+            <button
+              type="button"
+              disabled={archiveBusy}
+              onClick={() => void handleImportArchive()}
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-3 text-xs font-bold transition active:scale-95 disabled:opacity-50"
+            >
+              <FileArchive className="h-4.5 w-4.5 shrink-0 text-primary" />
+              <span>Import ZIP/7z</span>
+            </button>
+            <button
+              type="button"
+              disabled={archiveBusy}
+              onClick={() => void handleExportZip()}
+              className="col-span-2 flex h-12 items-center justify-center gap-2 rounded-2xl border border-border bg-card px-3 text-xs font-bold transition active:scale-95 disabled:opacity-50 sm:col-span-2"
+            >
+              <Download className="h-4.5 w-4.5 shrink-0 text-primary" />
+              <span>Export Current Folder (.zip)</span>
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="hidden flex-wrap items-center justify-between gap-3 border-b border-border bg-card/70 px-6 py-2.5 text-xs md:flex">
@@ -610,7 +818,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
-            className="pl-8"
+            className={cn("pl-8", uiLayout !== "classic" && "h-11 rounded-xl")}
             placeholder="Search decrypted names…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -622,6 +830,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
               key={f}
               size="sm"
               variant={filter === f ? "secondary" : "ghost"}
+              className={uiLayout !== "classic" ? "h-10 rounded-xl px-3.5 font-bold" : undefined}
               onClick={() => setFilter(f)}
             >
               {f === "all" ? "All" : f === "images" ? "Images" : "Documents"}
@@ -665,36 +874,51 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         {loading ? (
           <p className="py-12 text-center text-sm text-muted-foreground">Decrypting listing…</p>
         ) : visibleEntries.length === 0 ? (
-          <div className="my-8 rounded-lg border border-dashed border-border p-10 text-center">
-            <Upload className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
+          <div className="my-8 rounded-2xl border border-dashed border-border p-10 text-center">
+            <Upload className="mx-auto mb-2 h-7 w-7 text-muted-foreground" />
             <p className="text-sm font-medium">
               {searchQuery ? "No matching entries." : "This folder is empty"}
             </p>
             {!searchQuery && (
               <p className="mt-1 text-xs text-muted-foreground">
-                Use New Folder, Import Files, or Import Folder above to add encrypted items.
+                Use New Folder, Copy Files, or Move Files above to add encrypted items.
               </p>
             )}
           </div>
         ) : (
-          <div className="divide-y divide-border rounded-xl border border-border bg-card/50">
+          <div
+            className={cn(
+              uiLayout === "touch-bento"
+                ? "grid grid-cols-1 gap-2.5"
+                : "divide-y divide-border rounded-xl border border-border bg-card/50"
+            )}
+          >
             {visibleEntries.map((entry) => (
               <div
                 key={entry.path}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 transition hover:bg-accent/30 sm:flex-nowrap sm:px-4"
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-2 transition hover:bg-accent/30 sm:flex-nowrap",
+                  uiLayout === "touch-bento"
+                    ? "rounded-2xl border border-border bg-card p-3.5 shadow-sm"
+                    : uiLayout !== "classic"
+                      ? "px-4 py-3.5"
+                      : "px-3 py-2.5 sm:px-4"
+                )}
               >
                 <div className="min-w-0 flex-1">
                   {entry.kind === "directory" ? (
                     <button
                       type="button"
-                      className="flex max-w-full items-center gap-2 text-left font-medium hover:underline"
+                      className="flex max-w-full items-center gap-2.5 text-left font-medium hover:underline"
                       onClick={() => {
                         setSearchQuery("");
                         setCwd(entry.path);
                       }}
                     >
-                      <Folder className="h-4 w-4 shrink-0 text-primary" />
-                      <span className="truncate text-sm">{entry.name}</span>
+                      <Folder className={cn("shrink-0 text-primary", uiLayout === "classic" ? "h-4 w-4" : "h-5 w-5")} />
+                      <span className={cn("truncate", uiLayout === "classic" ? "text-sm" : "text-sm font-bold")}>
+                        {entry.name}
+                      </span>
                     </button>
                   ) : entry.kind === "unreadable" ? (
                     <div className="flex items-center gap-2 text-destructive">
@@ -705,12 +929,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                   ) : (
                     <button
                       type="button"
-                      className="flex max-w-full items-center gap-2 text-left hover:text-primary"
+                      className="flex max-w-full items-center gap-2.5 text-left hover:text-primary"
                       onClick={() => void handlePreview(entry)}
                     >
-                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <FileText className={cn("shrink-0 text-muted-foreground", uiLayout === "classic" ? "h-4 w-4" : "h-5 w-5")} />
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">{entry.name}</div>
+                        <div className={cn("truncate", uiLayout === "classic" ? "text-sm font-medium" : "text-sm font-bold")}>
+                          {entry.name}
+                        </div>
                         <div className="text-[11px] text-muted-foreground">
                           {formatBytes(entry.size)} · {formatDate(entry.modified_ms)}
                         </div>
@@ -720,12 +946,12 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 </div>
 
                 {entry.kind !== "unreadable" && (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {entry.kind === "directory" && (
                       <Button
-                        variant="ghost"
+                        variant={uiLayout === "classic" ? "ghost" : "outline"}
                         size="icon"
-                        className="h-8 w-8"
+                        className={uiLayout === "classic" ? "h-8 w-8" : "h-10 w-10 rounded-xl"}
                         title={`Export folder "${entry.name}"`}
                         aria-label={`Export folder ${entry.name}`}
                         onClick={() => void handleExportDir(entry)}
@@ -736,9 +962,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                     {entry.kind === "file" && (
                       <>
                         <Button
-                          variant="ghost"
+                          variant={uiLayout === "classic" ? "ghost" : "outline"}
                           size="icon"
-                          className="h-8 w-8"
+                          className={uiLayout === "classic" ? "h-8 w-8" : "h-10 w-10 rounded-xl"}
                           title={`Preview "${entry.name}"`}
                           aria-label={`Preview ${entry.name}`}
                           onClick={() => void handlePreview(entry)}
@@ -746,9 +972,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                           <Eye className="h-4 w-4" />
                         </Button>
                         <Button
-                          variant="ghost"
+                          variant={uiLayout === "classic" ? "ghost" : "outline"}
                           size="icon"
-                          className="h-8 w-8"
+                          className={uiLayout === "classic" ? "h-8 w-8" : "h-10 w-10 rounded-xl"}
                           title={`Export "${entry.name}" to any folder`}
                           aria-label={`Export ${entry.name}`}
                           onClick={() => void handleExport(entry)}
@@ -758,9 +984,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                       </>
                     )}
                     <Button
-                      variant="ghost"
+                      variant={uiLayout === "classic" ? "ghost" : "outline"}
                       size="icon"
-                      className="h-8 w-8"
+                      className={uiLayout === "classic" ? "h-8 w-8" : "h-10 w-10 rounded-xl"}
                       title={`Rename "${entry.name}"`}
                       aria-label={`Rename ${entry.name}`}
                       onClick={() => openRenameModal(entry)}
@@ -768,9 +994,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                       <Pencil className="h-4 w-4" />
                     </Button>
                     <Button
-                      variant="ghost"
+                      variant={uiLayout === "classic" ? "ghost" : "outline"}
                       size="icon"
-                      className="h-8 w-8"
+                      className={uiLayout === "classic" ? "h-8 w-8" : "h-10 w-10 rounded-xl"}
                       title={`Delete "${entry.name}"`}
                       aria-label={`Delete ${entry.name}`}
                       onClick={() => setDeleteTarget(entry)}

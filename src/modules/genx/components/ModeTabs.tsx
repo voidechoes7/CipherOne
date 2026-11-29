@@ -6,10 +6,12 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { ActiveTab } from "../types/ciphergen";
+import type { UiLayoutId } from "../../../lib/uiLayoutPrefs";
 
 interface ModeTabsProps {
   activeTab: ActiveTab;
   onChange: (tab: ActiveTab) => void;
+  uiLayout?: UiLayoutId;
 }
 
 const TABS: {
@@ -50,10 +52,22 @@ const TABS: {
   },
 ];
 
-export function ModeTabs({ activeTab, onChange }: ModeTabsProps) {
+export function ModeTabs({ activeTab, onChange, uiLayout = "classic" }: ModeTabsProps) {
+  const isTouch = uiLayout === "touch-bento";
+  const isPro = uiLayout === "vault-pro";
+  const isStudio = uiLayout === "neo-studio";
+
   return (
     <div
-      className="cyber-panel grid grid-cols-2 gap-1.5 rounded-2xl p-1.5 sm:grid-cols-3 lg:grid-cols-5"
+      className={`cyber-panel grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 ${
+        isTouch
+          ? "gap-2 rounded-3xl p-2"
+          : isStudio
+            ? "gap-1.5 rounded-3xl p-2"
+            : isPro
+              ? "gap-1.5 rounded-2xl p-1.5"
+              : "gap-1.5 rounded-2xl p-1.5"
+      }`}
       role="tablist"
     >
       {TABS.map((tab) => {
@@ -66,7 +80,15 @@ export function ModeTabs({ activeTab, onChange }: ModeTabsProps) {
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(tab.id)}
-            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-2.5 text-center transition-all sm:flex-row sm:gap-2 sm:px-3 ${
+            className={`flex flex-col items-center justify-center text-center transition-all active:scale-[0.98] sm:flex-row sm:gap-2 sm:px-3 ${
+              isTouch
+                ? "min-h-[56px] gap-1 rounded-2xl px-3 py-3"
+                : isStudio
+                  ? "min-h-[46px] gap-1 rounded-full px-3 py-2.5"
+                  : isPro
+                    ? "min-h-[46px] gap-1 rounded-xl px-2.5 py-2.5"
+                    : "gap-0.5 rounded-xl px-2 py-2.5"
+            } ${
               isActive
                 ? "text-white"
                 : "text-slate-400 hover:bg-white/[0.03] hover:text-slate-200"
@@ -81,11 +103,11 @@ export function ModeTabs({ activeTab, onChange }: ModeTabsProps) {
             }
           >
             <Icon
-              className="h-4 w-4 shrink-0"
+              className={isTouch ? "h-5 w-5 shrink-0" : "h-4 w-4 shrink-0"}
               style={isActive ? { color: "var(--accent)" } : undefined}
             />
             <div className="min-w-0">
-              <div className="truncate text-xs font-semibold sm:text-sm">
+              <div className={`truncate ${isTouch ? "text-xs font-extrabold sm:text-sm" : "text-xs font-semibold sm:text-sm"}`}>
                 {tab.label}
               </div>
               <div className="hidden truncate text-[10px] text-slate-400 md:block">

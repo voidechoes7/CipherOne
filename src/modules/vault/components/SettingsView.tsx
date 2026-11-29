@@ -7,6 +7,8 @@ import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Select } from "./ui/select";
 import { Separator } from "./ui/separator";
+import { UiLayoutPicker } from "../../../components/UiLayoutPicker";
+import type { ModuleUiLayoutChoice, UiLayoutId } from "../../../lib/uiLayoutPrefs";
 
 interface SettingsViewProps {
   theme: ThemeId;
@@ -18,6 +20,9 @@ interface SettingsViewProps {
   onThemeChange: (theme: ThemeId) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onClearRecentVaults: () => Promise<number>;
+  uiLayoutChoice?: ModuleUiLayoutChoice;
+  hubUiLayout?: UiLayoutId;
+  onChangeUiLayout?: (choice: ModuleUiLayoutChoice) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -30,6 +35,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onThemeChange,
   onUpdateSettings,
   onClearRecentVaults,
+  uiLayoutChoice = "inherit",
+  hubUiLayout = "classic",
+  onChangeUiLayout,
 }) => {
   const unlockedVaults = vaults.filter((v) => v.unlocked);
   const [selectedVaultId, setSelectedVaultId] = React.useState<string>(
@@ -105,10 +113,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings &amp; Verification</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Fortress Edition (Full Unlimited) — Liquid Glass themes, biometric access lock, stealth
-          OPSEC privacy, Move-to-Vault wiping, and authenticated vault integrity checks.
+          Fortress Edition (Full Unlimited) — Independent UI layouts, Liquid Glass themes, biometric
+          access lock, stealth OPSEC privacy, Move-to-Vault wiping, and integrity checks.
         </p>
       </div>
+
+      {onChangeUiLayout && (
+        <>
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+            <UiLayoutPicker
+              value={uiLayoutChoice}
+              hubLayout={hubUiLayout}
+              allowInherit
+              title="Interfaz de CipherVault (UI Independiente)"
+              subtitle="Cambia la estructura, menús prácticos y tamaño de botones solo para CipherVault — tu UI Base original queda intacta."
+              onChange={onChangeUiLayout}
+              surface="vault"
+            />
+          </section>
+          <Separator />
+        </>
+      )}
 
       <section className="space-y-4">
         <div>

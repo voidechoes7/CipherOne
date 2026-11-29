@@ -62,6 +62,8 @@ import type {
 import { FolderPickerModal } from "./FolderPickerModal";
 import { GeneratorPanel } from "./GeneratorPanel";
 import { ThemePicker, UiStylePicker } from "./ThemePicker";
+import { UiLayoutPicker } from "../../../components/UiLayoutPicker";
+import type { ModuleUiLayoutChoice, UiLayoutId } from "../../../lib/uiLayoutPrefs";
 
 interface Props {
   status: VaultStatus;
@@ -81,6 +83,9 @@ interface Props {
   onStatusUpdated: (status: VaultStatus) => void;
   onVaultDataChanged: () => void;
   onCopy: (secret: string, label: string) => void;
+  uiLayoutChoice?: ModuleUiLayoutChoice;
+  hubUiLayout?: UiLayoutId;
+  onChangeUiLayout?: (choice: ModuleUiLayoutChoice) => void;
 }
 
 type SettingsSection = "vault" | "crypto" | "interchange" | "appearance";
@@ -103,6 +108,9 @@ export const SettingsView: React.FC<Props> = ({
   onStatusUpdated,
   onVaultDataChanged,
   onCopy,
+  uiLayoutChoice = "inherit",
+  hubUiLayout = "classic",
+  onChangeUiLayout,
 }) => {
   const [section, setSection] = useState<SettingsSection>("vault");
 
@@ -1982,6 +1990,20 @@ export const SettingsView: React.FC<Props> = ({
          ============================================================ */}
       {section === "appearance" && (
         <div className="space-y-5 deck-animate">
+          {onChangeUiLayout && (
+            <div className="cyber-panel rounded-2xl p-4 sm:p-5 space-y-3.5">
+              <UiLayoutPicker
+                value={uiLayoutChoice}
+                hubLayout={hubUiLayout}
+                allowInherit
+                title="Interfaz de CipherPass (UI Independiente)"
+                subtitle="Elige entre la UI Base original, Bitwarden Pro (avatares claros y filas limpias), Touch Pro (botones grandes) o Neo Studio."
+                onChange={onChangeUiLayout}
+                surface="pass"
+              />
+            </div>
+          )}
+
           {/* Font Size / Text Scale */}
           <div className="cyber-panel rounded-2xl p-4 sm:p-5 space-y-3">
             <div>

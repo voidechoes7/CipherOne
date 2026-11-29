@@ -63,6 +63,8 @@ import type {
   VaultConfig,
   VaultResult,
 } from "./types/ciphergen";
+import { UiLayoutPicker } from "../../components/UiLayoutPicker";
+import type { ModuleUiLayoutChoice, UiLayoutId } from "../../lib/uiLayoutPrefs";
 
 const THEME_PREF_KEY = "cipherone_genx_theme_v1";
 
@@ -70,6 +72,10 @@ export interface CipherGenModuleProps {
   isActive?: boolean;
   lockSignal?: number;
   onBiometricLockChange?: (enabled: boolean) => void;
+  uiLayout?: UiLayoutId;
+  uiLayoutChoice?: ModuleUiLayoutChoice;
+  hubUiLayout?: UiLayoutId;
+  onChangeUiLayout?: (choice: ModuleUiLayoutChoice) => void;
 }
 
 const DEFAULT_PASSWORD_CONFIG: PasswordConfig = {
@@ -163,6 +169,10 @@ export function CipherGenApp({
   isActive = true,
   lockSignal = 0,
   onBiometricLockChange,
+  uiLayout = "classic",
+  uiLayoutChoice = "inherit",
+  hubUiLayout = "classic",
+  onChangeUiLayout,
 }: CipherGenModuleProps = {}) {
   const [theme, setTheme] = useState<ThemeId>(loadSavedTheme);
   const [unlocked, setUnlocked] = useState<boolean>(() => !getBiometricLockEnabled());
@@ -710,6 +720,7 @@ export function CipherGenApp({
     <div
       className={`mod-genx cyber-bg genx-safe-pad h-full w-full overflow-y-auto ${darkClass}`}
       data-genx-theme={theme}
+      data-genx-layout={uiLayout}
     >
       <div className="mx-auto flex max-w-5xl flex-col gap-5">
         <Header
@@ -748,9 +759,9 @@ export function CipherGenApp({
         )}
 
         <div className="space-y-3">
-          <ModeTabs activeTab={activeTab} onChange={setActiveTab} />
+          <ModeTabs activeTab={activeTab} onChange={setActiveTab} uiLayout={uiLayout} />
           {activeTab !== "analyzer" && activeTab !== "vault" && (
-            <QuickPresets onSelect={handlePreset} />
+            <QuickPresets onSelect={handlePreset} uiLayout={uiLayout} />
           )}
         </div>
 
@@ -798,6 +809,7 @@ export function CipherGenApp({
               onShowQr={(value, label, entropyBits) =>
                 setQrTarget({ value, label, entropyBits })
               }
+              uiLayout={uiLayout}
             />
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -875,7 +887,7 @@ export function CipherGenApp({
           onClick={() => setSettingsOpen(false)}
         >
           <div
-            className="cyber-panel max-h-[86dvh] w-full max-w-md space-y-5 overflow-y-auto rounded-3xl p-5"
+            className="cyber-panel max-h-[88dvh] w-full max-w-lg space-y-5 overflow-y-auto rounded-3xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -884,7 +896,7 @@ export function CipherGenApp({
                 <div>
                   <h2 className="text-sm font-bold">Ajustes de CipherGenX</h2>
                   <p className="text-[11px] text-slate-400">
-                    Protección biométrica, Auto-Lock RAM y Liquid Glass
+                    Interfaz UI independiente, Face ID, Auto-Lock RAM y temas
                   </p>
                 </div>
               </div>
@@ -897,6 +909,20 @@ export function CipherGenApp({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {onChangeUiLayout && (
+              <section className="cyber-elevated space-y-3 rounded-2xl p-4">
+                <UiLayoutPicker
+                  value={uiLayoutChoice}
+                  hubLayout={hubUiLayout}
+                  allowInherit
+                  title="Interfaz de CipherGenX (UI Independiente)"
+                  subtitle="Cambia botones grandes, tarjetas Bento o estilo Bitwarden solo en CipherGenX sin tocar tu UI Base."
+                  onChange={onChangeUiLayout}
+                  surface="genx"
+                />
+              </section>
+            )}
 
             {/* 1. Module Entry Biometric Lock (Face ID / Touch ID) */}
             <section className="cyber-elevated space-y-3 rounded-2xl p-4">

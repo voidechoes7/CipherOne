@@ -23,6 +23,17 @@ import {
   type HubThemeId,
   type HubUiStyleId,
 } from "./lib/hubPrefs";
+import {
+  applyUiLayoutToAll,
+  loadUiLayoutMap,
+  resolveUiLayout,
+  saveUiLayoutMap,
+  setHubUiLayout,
+  setModuleUiLayout,
+  type ModuleUiLayoutChoice,
+  type UiLayoutId,
+  type UiLayoutMap,
+} from "./lib/uiLayoutPrefs";
 import { CipherVaultApp } from "./modules/vault/CipherVaultApp";
 import { CipherPassApp } from "./modules/pass/CipherPassApp";
 import { CipherGenApp } from "./modules/genx/CipherGenApp";
@@ -63,10 +74,11 @@ export const App: React.FC = () => {
   const [mountedModules, setMountedModules] =
     useState<Record<CipherOneModule, boolean>>(EMPTY_MODULE_MAP);
 
-  // Hub personalization, global UI design style & independent per-app biometric locks
+  // Hub personalization, per-app structural UI layouts & independent biometric locks
   const [hubLogo, setHubLogo] = useState<HubLogoId>(() => loadHubLogo());
   const [hubTheme, setHubTheme] = useState<HubThemeId>(() => loadHubTheme());
   const [hubUiStyle, setHubUiStyle] = useState<HubUiStyleId>(() => loadHubUiStyle());
+  const [uiLayoutMap, setUiLayoutMap] = useState<UiLayoutMap>(() => loadUiLayoutMap());
   const [iconStatus, setIconStatus] = useState<string | null>(null);
   const [biometricGates, setBiometricGates] = useState<BiometricGateMap>(() =>
     loadBiometricGates()
@@ -144,6 +156,31 @@ export const App: React.FC = () => {
   const handleChangeUiStyle = useCallback((id: HubUiStyleId) => {
     setHubUiStyle(id);
     saveHubUiStyle(id);
+  }, []);
+
+  const handleChangeHubUiLayout = useCallback((layout: UiLayoutId) => {
+    setUiLayoutMap((prev) => {
+      const next = setHubUiLayout(prev, layout);
+      saveUiLayoutMap(next);
+      return next;
+    });
+  }, []);
+
+  const handleChangeModuleUiLayout = useCallback(
+    (mod: CipherOneModule, choice: ModuleUiLayoutChoice) => {
+      setUiLayoutMap((prev) => {
+        const next = setModuleUiLayout(prev, mod, choice);
+        saveUiLayoutMap(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleApplyUiLayoutAll = useCallback((layout: UiLayoutId) => {
+    const next = applyUiLayoutToAll(layout);
+    setUiLayoutMap(next);
+    saveUiLayoutMap(next);
   }, []);
 
   /**
@@ -251,10 +288,15 @@ export const App: React.FC = () => {
   }, [activeScreen, pendingModule]);
 
   const showingModule = activeScreen !== "hub" && pendingModule === null;
+  const activeUiLayout: UiLayoutId =
+    showingModule
+      ? resolveUiLayout(uiLayoutMap, activeScreen)
+      : resolveUiLayout(uiLayoutMap, "hub");
 
   return (
     <div
-      data-cipherone-style={hubUiStyle}
+      data-cipherone-style={activeUiLayout === "classic" ? hubUiStyle : "liquid-glass"}
+      data-ui-layout={activeUiLayout}
       className="flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#07090F]"
     >
       {showingModule && (
@@ -265,6 +307,7 @@ export const App: React.FC = () => {
           signUnlockedCount={signUnlockedCount}
           hubLogo={hubLogo}
           hubTheme={hubTheme}
+          uiLayout={activeUiLayout}
           biometricGates={biometricGates}
           gateUnlocked={gateUnlocked}
           onGoHub={() => {
@@ -302,6 +345,7 @@ export const App: React.FC = () => {
             hubLogo={hubLogo}
             hubTheme={hubTheme}
             hubUiStyle={hubUiStyle}
+            uiLayoutMap={uiLayoutMap}
             iconStatus={iconStatus}
             biometricGates={biometricGates}
             biometricCap={biometricCap}
@@ -309,6 +353,9 @@ export const App: React.FC = () => {
             onChangeLogo={(id) => void handleChangeLogo(id)}
             onChangeTheme={handleChangeTheme}
             onChangeUiStyle={handleChangeUiStyle}
+            onChangeHubUiLayout={handleChangeHubUiLayout}
+            onChangeModuleUiLayout={handleChangeModuleUiLayout}
+            onApplyUiLayoutAll={handleApplyUiLayoutAll}
             onToggleShowIntro={handleToggleShowIntro}
             onSelectModule={requestOpenModule}
             onLockAll={() => void handleLockAll()}
@@ -324,6 +371,10 @@ export const App: React.FC = () => {
               biometricGateEnabled={biometricGates.vault}
               biometricLabel={biometricCap.label}
               onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("vault", next)}
+              uiLayout={resolveUiLayout(uiLayoutMap, "vault")}
+              uiLayoutChoice={uiLayoutMap.vault}
+              hubUiLayout={uiLayoutMap.hub}
+              onChangeUiLayout={(choice) => handleChangeModuleUiLayout("vault", choice)}
             />
           </div>
         )}
@@ -338,6 +389,10 @@ export const App: React.FC = () => {
               biometricLabel={biometricCap.label}
               onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("pass", next)}
               onLockModule={() => handleLockSingleModule("pass")}
+              uiLayout={resolveUiLayout(uiLayoutMap, "pass")}
+              uiLayoutChoice={uiLayoutMap.pass}
+              hubUiLayout={uiLayoutMap.hub}
+              onChangeUiLayout={(choice) => handleChangeModuleUiLayout("pass", choice)}
             />
           </div>
         )}
@@ -348,6 +403,10 @@ export const App: React.FC = () => {
               isActive={showingModule && activeScreen === "genx"}
               lockSignal={lockSignal}
               onBiometricLockChange={handleGenxBiometricSync}
+              uiLayout={resolveUiLayout(uiLayoutMap, "genx")}
+              uiLayoutChoice={uiLayoutMap.genx}
+              hubUiLayout={uiLayoutMap.hub}
+              onChangeUiLayout={(choice) => handleChangeModuleUiLayout("genx", choice)}
             />
           </div>
         )}
@@ -361,6 +420,10 @@ export const App: React.FC = () => {
               biometricGateEnabled={biometricGates.sign}
               biometricLabel={biometricCap.label}
               onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("sign", next)}
+              uiLayout={resolveUiLayout(uiLayoutMap, "sign")}
+              uiLayoutChoice={uiLayoutMap.sign}
+              hubUiLayout={uiLayoutMap.hub}
+              onChangeUiLayout={(choice) => handleChangeModuleUiLayout("sign", choice)}
             />
           </div>
         )}
@@ -373,6 +436,10 @@ export const App: React.FC = () => {
               biometricGateEnabled={biometricGates.kit}
               biometricLabel={biometricCap.label}
               onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("kit", next)}
+              uiLayout={resolveUiLayout(uiLayoutMap, "kit")}
+              uiLayoutChoice={uiLayoutMap.kit}
+              hubUiLayout={uiLayoutMap.hub}
+              onChangeUiLayout={(choice) => handleChangeModuleUiLayout("kit", choice)}
             />
           </div>
         )}

@@ -1728,4 +1728,237 @@
   letter-spacing: 0.015em;
 }
 
+/* =====================================================================
+   INDEPENDENT STRUCTURAL UI LAYOUTS (v1.6.0)
+   Classic ("classic") is intentionally untouched.
+   Scoped strictly to: vault-pro | touch-bento | neo-studio
+   ===================================================================== */
+
+/* ---------- A. BITWARDEN PRO (vault-pro): Crisp, Clear & Practical ---------- */
+.mod-hub[data-hub-layout="vault-pro"] .hub-mesh-bg,
+.mod-hub[data-module-layout="vault-pro"] .hub-mesh-bg {
+  opacity: 0.08 !important;
+}
+
+.mod-hub[data-module-layout="vault-pro"] .hub-glass-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14) !important;
+}
+
+.mod-hub[data-module-layout="vault-pro"] input:not([type="checkbox"]):not([type="radio"]),
+.mod-hub[data-module-layout="vault-pro"] select,
+.mod-hub[data-module-layout="vault-pro"] textarea {
+  min-height: 44px;
+  border-radius: 0.75rem !important;
+  font-size: 0.875rem;
+}
+
+.mod-hub[data-module-layout="vault-pro"] main button[type="submit"],
+.mod-hub[data-module-layout="vault-pro"] main section button.bg-gradient-to-r,
+.mod-hub[data-module-layout="vault-pro"] main section button.bg-emerald-500 {
+  min-height: 46px;
+  border-radius: 0.85rem !important;
+  font-size: 0.85rem;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+.mod-vault[data-vault-layout="vault-pro"] {
+  --radius: 0.75rem;
+  background-image: none !important;
+}
+
+.mod-vault[data-vault-layout="vault-pro"] .hero-glow {
+  background: none !important;
+}
+
+.mod-vault[data-vault-layout="vault-pro"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.mod-vault[data-vault-layout="vault-pro"] select {
+  min-height: 44px;
+  border-radius: 0.75rem;
+}
+
+.mod-vault[data-vault-layout="vault-pro"] main section button:not([role="switch"]) {
+  min-height: 42px;
+}
+
+.mod-pass[data-pass-layout="vault-pro"] .cyber-grid {
+  background-image: none !important;
+}
+
+.mod-pass[data-pass-layout="vault-pro"] .cyber-panel {
+  background: var(--bg-surface) !important;
+  border-radius: 1rem !important;
+  border: 1px solid var(--border-strong) !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14) !important;
+  backdrop-filter: none !important;
+}
+
+.mod-pass[data-pass-layout="vault-pro"] input:not([type="checkbox"]):not([type="range"]),
+.mod-pass[data-pass-layout="vault-pro"] select {
+  min-height: 44px;
+  border-radius: 0.75rem !important;
+}
+
+.mod-genx[data-genx-layout="vault-pro"] .cyber-panel {
+  border-radius: 1.1rem !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18) !important;
+}
+
+.mod-genx[data-genx-layout="vault-pro"] input[type="range"].cyber-slider {
+  height: 8px;
+}
+
+.mod-genx[data-genx-layout="vault-pro"] input[type="range"].cyber-slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- B. TOUCH PRO — BENTO XL (touch-bento): Big Ergonomic Buttons ---------- */
+.mod-hub[data-hub-layout="touch-bento"] .hub-mesh-bg,
+.mod-hub[data-module-layout="touch-bento"] .hub-mesh-bg {
+  opacity: 0.35;
+}
+
+.mod-hub[data-module-layout="touch-bento"] .hub-glass-card {
+  border-radius: 1.75rem !important;
+}
+
+.mod-hub[data-module-layout="touch-bento"] input:not([type="checkbox"]):not([type="radio"]),
+.mod-hub[data-module-layout="touch-bento"] select,
+.mod-hub[data-module-layout="touch-bento"] textarea {
+  min-height: 50px;
+  border-radius: 1rem !important;
+  font-size: 0.92rem;
+}
+
+.mod-hub[data-module-layout="touch-bento"] main button[type="submit"],
+.mod-hub[data-module-layout="touch-bento"] main section button.bg-gradient-to-r,
+.mod-hub[data-module-layout="touch-bento"] main section button.bg-emerald-500 {
+  min-height: 52px;
+  width: 100%;
+  justify-content: center;
+  border-radius: 1.1rem !important;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.mod-vault[data-vault-layout="touch-bento"] {
+  --radius: 1.1rem;
+}
+
+.mod-vault[data-vault-layout="touch-bento"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.mod-vault[data-vault-layout="touch-bento"] select {
+  min-height: 48px;
+  border-radius: 1rem;
+  font-size: 0.92rem;
+}
+
+.mod-vault[data-vault-layout="touch-bento"] main section button:not([role="switch"]):not([aria-label]) {
+  min-height: 48px;
+  border-radius: 1rem;
+  font-weight: 700;
+}
+
+.mod-pass[data-pass-layout="touch-bento"] .cyber-grid {
+  background-image: none !important;
+}
+
+.mod-pass[data-pass-layout="touch-bento"] .cyber-panel {
+  border-radius: 1.5rem !important;
+}
+
+.mod-pass[data-pass-layout="touch-bento"] input:not([type="checkbox"]):not([type="range"]),
+.mod-pass[data-pass-layout="touch-bento"] select {
+  min-height: 48px;
+  border-radius: 1rem !important;
+  font-size: 0.92rem;
+}
+
+.mod-pass[data-pass-layout="touch-bento"] .cyber-btn-primary {
+  min-height: 48px;
+  border-radius: 1rem !important;
+  font-size: 0.875rem;
+}
+
+.mod-genx[data-genx-layout="touch-bento"] .cyber-panel {
+  border-radius: 1.75rem !important;
+}
+
+.mod-genx[data-genx-layout="touch-bento"] input[type="range"].cyber-slider {
+  height: 10px;
+}
+
+.mod-genx[data-genx-layout="touch-bento"] input[type="range"].cyber-slider::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+}
+
+.mod-genx[data-genx-layout="touch-bento"] input[type="range"].cyber-slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+}
+
+/* ---------- C. NEO STUDIO (neo-studio): Modern, Sleek & Stylish ---------- */
+.mod-hub[data-hub-layout="neo-studio"] .hub-mesh-bg,
+.mod-hub[data-module-layout="neo-studio"] .hub-mesh-bg {
+  opacity: 0.45;
+}
+
+.mod-hub[data-module-layout="neo-studio"] .hub-glass-card {
+  border-radius: 1.75rem !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28) !important;
+}
+
+.mod-hub[data-module-layout="neo-studio"] input:not([type="checkbox"]):not([type="radio"]),
+.mod-hub[data-module-layout="neo-studio"] select {
+  min-height: 44px;
+  border-radius: 0.95rem !important;
+}
+
+.mod-hub[data-module-layout="neo-studio"] main button[type="submit"],
+.mod-hub[data-module-layout="neo-studio"] main section button.bg-gradient-to-r,
+.mod-hub[data-module-layout="neo-studio"] main section button.bg-emerald-500 {
+  min-height: 46px;
+  border-radius: 9999px !important;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+.mod-vault[data-vault-layout="neo-studio"] {
+  --radius: 1rem;
+}
+
+.mod-vault[data-vault-layout="neo-studio"] .bg-card {
+  border-radius: 1.35rem;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+}
+
+.mod-vault[data-vault-layout="neo-studio"] main section button:not([role="switch"]):not([aria-label]) {
+  min-height: 44px;
+  border-radius: 9999px;
+}
+
+.mod-pass[data-pass-layout="neo-studio"] .cyber-grid {
+  background-image: none !important;
+}
+
+.mod-pass[data-pass-layout="neo-studio"] .cyber-panel {
+  border-radius: 1.5rem !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22) !important;
+}
+
+.mod-pass[data-pass-layout="neo-studio"] .cyber-btn-primary {
+  border-radius: 9999px !important;
+  min-height: 44px;
+}
+
+.mod-genx[data-genx-layout="neo-studio"] .cyber-panel {
+  border-radius: 1.6rem !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.25) !important;
+}
+
+
 

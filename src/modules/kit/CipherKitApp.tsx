@@ -16,6 +16,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { HUB_THEMES, type HubThemeId } from "../../lib/hubPrefs";
+import { UiLayoutPicker } from "../../components/UiLayoutPicker";
+import type { ModuleUiLayoutChoice, UiLayoutId } from "../../lib/uiLayoutPrefs";
 
 export interface CipherKitModuleProps {
   isActive?: boolean;
@@ -23,6 +25,10 @@ export interface CipherKitModuleProps {
   biometricGateEnabled?: boolean;
   biometricLabel?: string;
   onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
+  uiLayout?: UiLayoutId;
+  uiLayoutChoice?: ModuleUiLayoutChoice;
+  hubUiLayout?: UiLayoutId;
+  onChangeUiLayout?: (choice: ModuleUiLayoutChoice) => void;
 }
 
 type PaperSize = "letter" | "a4";
@@ -98,6 +104,10 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
   biometricGateEnabled = false,
   biometricLabel = "Face ID",
   onToggleBiometricGate,
+  uiLayout = "classic",
+  uiLayoutChoice = "inherit",
+  hubUiLayout = "classic",
+  onChangeUiLayout,
 }) => {
   const [tab, setTab] = useState<KitTab>("builder");
   const [theme, setTheme] = useState<HubThemeId>(loadKitTheme);
@@ -242,10 +252,15 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
     }
   };
 
+  const isTouch = uiLayout === "touch-bento";
+  const isPro = uiLayout === "vault-pro";
+  const isStudio = uiLayout === "neo-studio";
+
   return (
     <div
       className="mod-hub mod-kit relative flex h-full w-full flex-col overflow-hidden"
       data-hub-theme={theme}
+      data-module-layout={uiLayout}
     >
       <div aria-hidden="true" className="hub-mesh-bg pointer-events-none fixed inset-0" />
 
@@ -256,7 +271,7 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
             <img
               src="/kit-logo.png"
               alt="CipherKit"
-              className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/20"
+              className={isTouch ? "h-11 w-11 rounded-2xl object-cover ring-1 ring-white/20" : "h-10 w-10 rounded-xl object-cover ring-1 ring-white/20"}
             />
             <div>
               <div className="flex items-center gap-2">
@@ -277,51 +292,91 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
             <button
               type="button"
               onClick={() => setTab(tab === "settings" ? "builder" : "settings")}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 border font-semibold transition active:scale-95 ${
+                isTouch
+                  ? "h-11 rounded-2xl px-3.5 text-xs"
+                  : isStudio
+                    ? "h-9 rounded-full px-3.5 text-xs"
+                    : "rounded-xl px-2.5 py-1.5 text-xs"
+              } ${
                 tab === "settings"
                   ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
                   : "hub-glass-pill"
               }`}
               title="Ajustes y Face ID de CipherKit"
             >
-              <Settings className="h-3.5 w-3.5" />
+              <Settings className="h-4 w-4" />
               <span className="hidden sm:inline">Ajustes</span>
             </button>
             <button
               type="button"
               onClick={handleClearRam}
-              className="hub-glass-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95"
+              className={`hub-glass-pill inline-flex items-center gap-1.5 font-semibold transition active:scale-95 ${
+                isTouch
+                  ? "h-11 rounded-2xl px-3.5 text-xs"
+                  : isStudio
+                    ? "h-9 rounded-full px-3.5 text-xs"
+                    : "rounded-xl px-3 py-1.5 text-xs"
+              }`}
               title="Borrar todos los campos del formulario en RAM"
             >
-              <Eraser className="h-3.5 w-3.5" />
+              <Eraser className="h-4 w-4" />
               <span className="hidden sm:inline">Limpiar RAM</span>
             </button>
           </div>
         </div>
 
-        <nav className="mx-auto mt-3 flex max-w-4xl gap-1.5">
+        <nav
+          className={`mx-auto mt-3 flex max-w-4xl ${
+            isTouch
+              ? "grid grid-cols-2 gap-2"
+              : isStudio
+                ? "inline-flex gap-1 rounded-full border border-white/12 bg-black/20 p-1"
+                : "gap-1.5"
+          }`}
+        >
           <button
             type="button"
             onClick={() => setTab("builder")}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center justify-center gap-1.5 border font-semibold transition active:scale-95 ${
+              isTouch
+                ? "h-12 rounded-2xl px-4 text-xs font-bold"
+                : isStudio
+                  ? "rounded-full px-4 py-2 text-xs"
+                  : isPro
+                    ? "h-10 rounded-xl px-4 text-xs font-bold"
+                    : "rounded-xl px-3 py-1.5 text-xs"
+            } ${
               tab === "builder"
-                ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
+                ? isPro
+                  ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                  : "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
                 : "hub-glass-subtle opacity-80"
             }`}
           >
-            <Printer className="h-3.5 w-3.5" />
+            <Printer className={isTouch ? "h-4.5 w-4.5" : "h-3.5 w-3.5"} />
             Constructor PDF
           </button>
           <button
             type="button"
             onClick={() => setTab("settings")}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center justify-center gap-1.5 border font-semibold transition active:scale-95 ${
+              isTouch
+                ? "h-12 rounded-2xl px-4 text-xs font-bold"
+                : isStudio
+                  ? "rounded-full px-4 py-2 text-xs"
+                  : isPro
+                    ? "h-10 rounded-xl px-4 text-xs font-bold"
+                    : "rounded-xl px-3 py-1.5 text-xs"
+            } ${
               tab === "settings"
-                ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
+                ? isPro
+                  ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                  : "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
                 : "hub-glass-subtle opacity-80"
             }`}
           >
-            <Settings className="h-3.5 w-3.5" />
+            <Settings className={isTouch ? "h-4.5 w-4.5" : "h-3.5 w-3.5"} />
             Ajustes
           </button>
         </nav>
@@ -597,6 +652,20 @@ export const CipherKitApp: React.FC<CipherKitModuleProps> = ({
 
           {tab === "settings" && (
             <div className="space-y-4">
+              {onChangeUiLayout && (
+                <section className="hub-glass-card space-y-3 rounded-3xl p-5">
+                  <UiLayoutPicker
+                    value={uiLayoutChoice}
+                    hubLayout={hubUiLayout}
+                    allowInherit
+                    title="Interfaz de CipherKit (UI Independiente)"
+                    subtitle="Personaliza botones grandes, vista clara Bitwarden Pro o Neo Studio solo para CipherKit sin tocar tu UI Base."
+                    onChange={onChangeUiLayout}
+                    surface="hub"
+                  />
+                </section>
+              )}
+
               <section className="hub-glass-card space-y-3 rounded-3xl p-5">
                 <h2 className="text-sm font-bold">Temas iOS Liquid Glass (Light &amp; Dark)</h2>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">

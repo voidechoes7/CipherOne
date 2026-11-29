@@ -25,6 +25,8 @@ import {
   X,
 } from "lucide-react";
 import { HUB_THEMES, type HubThemeId } from "../../lib/hubPrefs";
+import { UiLayoutPicker } from "../../components/UiLayoutPicker";
+import type { ModuleUiLayoutChoice, UiLayoutId } from "../../lib/uiLayoutPrefs";
 
 export interface CipherSignModuleProps {
   isActive?: boolean;
@@ -33,6 +35,10 @@ export interface CipherSignModuleProps {
   biometricGateEnabled?: boolean;
   biometricLabel?: string;
   onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
+  uiLayout?: UiLayoutId;
+  uiLayoutChoice?: ModuleUiLayoutChoice;
+  hubUiLayout?: UiLayoutId;
+  onChangeUiLayout?: (choice: ModuleUiLayoutChoice) => void;
 }
 
 interface IdentitySummary {
@@ -151,6 +157,10 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
   biometricGateEnabled = false,
   biometricLabel = "Face ID",
   onToggleBiometricGate,
+  uiLayout = "classic",
+  uiLayoutChoice = "inherit",
+  hubUiLayout = "classic",
+  onChangeUiLayout,
 }) => {
   const [tab, setTab] = useState<SignTab>("identities");
   const [theme, setTheme] = useState<HubThemeId>(loadSignTheme);
@@ -560,10 +570,15 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
     { id: "settings", label: "Ajustes", icon: Settings },
   ];
 
+  const isTouch = uiLayout === "touch-bento";
+  const isPro = uiLayout === "vault-pro";
+  const isStudio = uiLayout === "neo-studio";
+
   return (
     <div
       className="mod-hub mod-sign relative flex h-full w-full flex-col overflow-hidden"
       data-hub-theme={theme}
+      data-module-layout={uiLayout}
     >
       <div aria-hidden="true" className="hub-mesh-bg pointer-events-none fixed inset-0" />
 
@@ -574,7 +589,7 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
             <img
               src="/sign-logo.png"
               alt="CipherSign"
-              className="h-10 w-10 rounded-xl object-cover ring-1 ring-white/20"
+              className={isTouch ? "h-11 w-11 rounded-2xl object-cover ring-1 ring-white/20" : "h-10 w-10 rounded-xl object-cover ring-1 ring-white/20"}
             />
             <div>
               <div className="flex items-center gap-2">
@@ -599,20 +614,32 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
                 setError(null);
                 setNotice(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 border font-semibold transition active:scale-95 ${
+                isTouch
+                  ? "h-11 rounded-2xl px-3.5 text-xs"
+                  : isStudio
+                    ? "h-9 rounded-full px-3.5 text-xs"
+                    : "rounded-xl px-2.5 py-1.5 text-xs"
+              } ${
                 tab === "settings"
                   ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
                   : "hub-glass-pill"
               }`}
               title="Ajustes y Face ID de CipherSign"
             >
-              <Settings className="h-3.5 w-3.5" />
+              <Settings className="h-4 w-4" />
               <span className="hidden sm:inline">Ajustes</span>
             </button>
             <button
               type="button"
               onClick={() => void handleLockAll()}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 border font-semibold transition active:scale-95 ${
+                isTouch
+                  ? "h-11 rounded-2xl px-4 text-xs font-bold"
+                  : isStudio
+                    ? "h-9 rounded-full px-3.5 text-xs"
+                    : "rounded-xl px-3 py-1.5 text-xs"
+              } ${
                 unlockedIdentities.length > 0
                   ? "border-amber-400/50 bg-amber-500/20 text-amber-300"
                   : "hub-glass-pill"
@@ -628,8 +655,16 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
           </div>
         </div>
 
-        {/* Tab strip — fits all 5 tabs cleanly on iPhone without scrolling Ajustes off-screen */}
-        <nav className="mx-auto mt-3 grid max-w-4xl grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:gap-1.5">
+        {/* Tab strip — adapts ergonomics per UI layout */}
+        <nav
+          className={`mx-auto mt-3 grid max-w-4xl grid-cols-5 ${
+            isTouch
+              ? "gap-1.5"
+              : isStudio
+                ? "gap-1 rounded-full border border-white/12 bg-black/20 p-1 sm:flex sm:flex-wrap"
+                : "gap-1 sm:flex sm:flex-wrap sm:gap-1.5"
+          }`}
+        >
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -642,13 +677,23 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
                   setError(null);
                   setNotice(null);
                 }}
-                className={`inline-flex items-center justify-center gap-1 rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition active:scale-95 sm:px-3 sm:text-xs ${
+                className={`inline-flex items-center justify-center border font-semibold transition active:scale-95 ${
+                  isTouch
+                    ? "flex-col gap-1 rounded-2xl px-1.5 py-2.5 text-[11px] font-bold sm:flex-row sm:px-4 sm:py-3 sm:text-xs"
+                    : isStudio
+                      ? "gap-1.5 rounded-full px-2 py-2 text-[11px] sm:px-4 sm:text-xs"
+                      : isPro
+                        ? "gap-1.5 rounded-xl px-2 py-2.5 text-xs font-bold sm:px-4"
+                        : "gap-1 rounded-xl px-1.5 py-1.5 text-[11px] sm:px-3 sm:text-xs"
+                } ${
                   active
-                    ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
+                    ? isPro
+                      ? "border-blue-500 bg-blue-600 text-white shadow-sm"
+                      : "border-cyan-400/50 bg-cyan-500/20 text-cyan-400"
                     : "hub-glass-subtle opacity-80 hover:opacity-100"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <Icon className={isTouch ? "h-4.5 w-4.5 shrink-0" : "h-3.5 w-3.5 shrink-0"} />
                 <span className="truncate">{t.label}</span>
               </button>
             );
@@ -1205,9 +1250,23 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
             </section>
           )}
 
-          {/* TAB 5: SETTINGS (LIQUID GLASS THEMES + AUTHENTICATED FACE ID LOCK) */}
+          {/* TAB 5: SETTINGS (INDEPENDENT UI LAYOUT + THEMES + FACE ID LOCK) */}
           {tab === "settings" && (
             <div className="space-y-4">
+              {onChangeUiLayout && (
+                <section className="hub-glass-card space-y-3 rounded-3xl p-5">
+                  <UiLayoutPicker
+                    value={uiLayoutChoice}
+                    hubLayout={hubUiLayout}
+                    allowInherit
+                    title="Interfaz de CipherSign (UI Independiente)"
+                    subtitle="Personaliza botones grandes, vista clara estilo Bitwarden o Neo Studio solo para CipherSign sin tocar tu UI Base."
+                    onChange={onChangeUiLayout}
+                    surface="hub"
+                  />
+                </section>
+              )}
+
               <section className="hub-glass-card space-y-3 rounded-3xl p-5">
                 <h2 className="text-sm font-bold">Temas iOS Liquid Glass (Light &amp; Dark)</h2>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">

@@ -7,6 +7,7 @@ import {
   Lock,
   Menu,
   Moon,
+  Plus,
   Settings,
   Shield,
   Sun,
@@ -22,6 +23,7 @@ import {
   type ThemeId,
 } from "@/lib/themes";
 import { cn } from "@/lib/utils";
+import type { ModuleUiLayoutChoice, UiLayoutId } from "../../lib/uiLayoutPrefs";
 import { BackupProfilesView } from "./components/BackupProfilesView";
 import { CreateVaultWizard } from "./components/CreateVaultWizard";
 import { FileExplorer } from "./components/FileExplorer";
@@ -46,6 +48,10 @@ export interface CipherVaultModuleProps {
   biometricGateEnabled?: boolean;
   biometricLabel?: string;
   onToggleBiometricGate?: (enabled: boolean) => Promise<boolean>;
+  uiLayout?: UiLayoutId;
+  uiLayoutChoice?: ModuleUiLayoutChoice;
+  hubUiLayout?: UiLayoutId;
+  onChangeUiLayout?: (choice: ModuleUiLayoutChoice) => void;
 }
 
 const DEFAULT_VAULT_SETTINGS: AppSettings = {
@@ -64,6 +70,10 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   biometricGateEnabled = false,
   biometricLabel = "Face ID",
   onToggleBiometricGate,
+  uiLayout = "classic",
+  uiLayoutChoice = "inherit",
+  hubUiLayout = "classic",
+  onChangeUiLayout,
 }) => {
   const [vaults, setVaults] = React.useState<VaultInfo[]>([]);
   const [view, setView] = React.useState<ActiveView>({ kind: "dashboard" });
@@ -207,10 +217,15 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
   const effectiveTheme =
     theme === "system" ? (isDark ? "neon-cyber" : "arctic-light") : theme;
 
+  const isPro = uiLayout === "vault-pro";
+  const isTouch = uiLayout === "touch-bento";
+  const isStudio = uiLayout === "neo-studio";
+
   return (
     <div
       data-vault-theme={effectiveTheme}
       data-vault-mode={resolvedMode}
+      data-vault-layout={uiLayout}
       className={cn(
         "mod-vault flex h-full w-full flex-col overflow-hidden bg-background text-foreground md:flex-row",
         isDark ? "dark" : ""
@@ -218,31 +233,76 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
       onPointerDown={() => void backend.touchActivity()}
     >
       {/* Mobile top bar (< 768px) */}
-      <header className="surface-glass flex shrink-0 items-center justify-between border-b border-border px-4 py-2.5 md:hidden">
+      <header
+        className={cn(
+          "surface-glass flex shrink-0 items-center justify-between border-b border-border px-4 md:hidden",
+          isTouch ? "py-3" : isPro ? "bg-card py-3" : "py-2.5"
+        )}
+      >
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className={cn(
+              "text-muted-foreground hover:bg-accent hover:text-foreground",
+              isTouch
+                ? "rounded-xl border border-border bg-card p-2.5"
+                : isPro
+                  ? "rounded-lg border border-border bg-muted/60 p-2"
+                  : "rounded-md p-1.5"
+            )}
             aria-label="Open navigation menu"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className={isTouch ? "h-5 w-5" : "h-5 w-5"} />
           </button>
           <img
             src="/vault-logo.png"
             alt="Fortress CipherVaultX"
-            className="h-7 w-7 rounded-md border border-primary/30 object-cover"
+            className={cn(
+              "border border-primary/30 object-cover",
+              isTouch ? "h-9 w-9 rounded-xl" : "h-7 w-7 rounded-md"
+            )}
           />
           <div>
-            <div className="text-sm font-semibold leading-tight tracking-tight">CipherVault</div>
-            <div className="text-[10px] text-muted-foreground">Fortress · Full Edition</div>
+            <div className={cn("font-semibold leading-tight tracking-tight", isTouch ? "text-base font-bold" : "text-sm")}>
+              CipherVault
+            </div>
+            <div className="text-[10px] text-muted-foreground">
+              {isPro
+                ? "Bitwarden Pro UI · CVZ v1"
+                : isTouch
+                  ? "Touch XL · CVZ v1"
+                  : isStudio
+                    ? "Neo Studio · CVZ v1"
+                    : "Fortress · Full Edition"}
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
+          {(isPro || isTouch || isStudio) && view.kind === "dashboard" && (
+            <button
+              type="button"
+              onClick={() => setWizardOpen(true)}
+              className={cn(
+                "inline-flex items-center gap-1 bg-primary font-bold text-primary-foreground shadow-sm transition active:scale-95",
+                isTouch
+                  ? "h-10 rounded-xl px-3.5 text-xs"
+                  : isStudio
+                    ? "h-9 rounded-full px-3.5 text-xs"
+                    : "h-9 rounded-lg px-3 text-xs"
+              )}
+            >
+              <Plus className="h-4 w-4" />
+              <span>New</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleQuickToggleTheme}
-            className="rounded-md border border-border bg-card p-1.5 text-primary hover:bg-accent"
+            className={cn(
+              "border border-border bg-card text-primary hover:bg-accent",
+              isTouch ? "rounded-xl p-2.5" : isStudio ? "rounded-full p-2" : "rounded-md p-1.5"
+            )}
             aria-label="Toggle light or dark theme"
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -251,7 +311,14 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
             <button
               type="button"
               onClick={() => void handleLockAll()}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground"
+              className={cn(
+                "inline-flex items-center gap-1 border border-border bg-card font-medium text-foreground",
+                isTouch
+                  ? "h-10 rounded-xl px-3 text-xs font-bold"
+                  : isStudio
+                    ? "h-9 rounded-full px-3 text-xs font-semibold"
+                    : "rounded-md px-2.5 py-1.5 text-xs"
+              )}
             >
               <Lock className="h-3.5 w-3.5 text-primary" />
               Lock
@@ -312,6 +379,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
         {view.kind === "dashboard" && (
           <VaultDashboard
             vaults={vaults}
+            uiLayout={uiLayout}
             hideRecentVaults={vaultSettings.hide_recent_vaults}
             hideVaultPaths={vaultSettings.hide_vault_paths}
             onCreateVault={() => setWizardOpen(true)}
@@ -326,6 +394,7 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
         {view.kind === "explorer" && activeVault && activeVault.unlocked && (
           <FileExplorer
             vault={activeVault}
+            uiLayout={uiLayout}
             secureWipeOriginals={vaultSettings.secure_wipe_originals}
             confirmBeforeMove={vaultSettings.confirm_before_move}
             transfer={
@@ -358,6 +427,9 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
             onThemeChange={handleThemeChange}
             onUpdateSettings={handleUpdateSettings}
             onClearRecentVaults={handleClearRecentVaults}
+            uiLayoutChoice={uiLayoutChoice}
+            hubUiLayout={hubUiLayout}
+            onChangeUiLayout={onChangeUiLayout}
           />
         )}
       </main>
@@ -365,8 +437,17 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
       {/* Mobile bottom tab bar (< 768px) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="surface-glass grid shrink-0 grid-cols-5 border-t border-border md:hidden"
-        style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}
+        className={cn(
+          "surface-glass grid shrink-0 grid-cols-5 border-t border-border md:hidden",
+          isStudio && "mx-3 mb-2 rounded-full border shadow-xl px-1.5",
+          isTouch && "px-1 pt-1",
+          isPro && "bg-card shadow-[0_-4px_16px_rgba(0,0,0,0.12)]"
+        )}
+        style={{
+          paddingBottom: isStudio
+            ? "0.35rem"
+            : "max(0.45rem, env(safe-area-inset-bottom))",
+        }}
       >
         {(
           [
@@ -414,11 +495,27 @@ export const CipherVaultApp: React.FC<CipherVaultModuleProps> = ({
               type="button"
               onClick={() => selectView(item.target)}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
-                item.active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                "relative flex flex-col items-center justify-center transition-all",
+                isTouch
+                  ? "mx-0.5 gap-1 rounded-2xl py-2.5 text-[11px] font-bold"
+                  : isPro
+                    ? "gap-1 py-2.5 text-[11px] font-semibold"
+                    : isStudio
+                      ? "mx-0.5 my-1 gap-0.5 rounded-full py-2 text-[10px] font-bold"
+                      : "gap-0.5 py-2 text-[10px] font-medium",
+                item.active
+                  ? isTouch
+                    ? "bg-primary/15 text-primary"
+                    : isStudio
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-primary"
+                  : "text-muted-foreground hover:text-foreground"
               )}
             >
-              <Icon className="h-4 w-4" />
+              {isPro && item.active && (
+                <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-primary" />
+              )}
+              <Icon className={isTouch ? "h-5 w-5" : isPro ? "h-5 w-5" : "h-4 w-4"} />
               <span>{item.label}</span>
             </button>
           );
