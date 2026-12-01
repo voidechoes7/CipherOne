@@ -39,7 +39,11 @@ mod tests {
             digits: 6,
             period: 30,
             counter: 0,
-            group: if travel { "Travel".into() } else { "Home".into() },
+            group: if travel {
+                "Travel".into()
+            } else {
+                "Home".into()
+            },
             note: "synthetic test note".into(),
             travel,
             favorite: travel,
@@ -58,9 +62,14 @@ mod tests {
             "399871", "520489",
         ];
         for (counter, exp) in expected.iter().enumerate() {
-            let got =
-                compute_code_for_counter(secret, OtpType::Hotp, OtpAlgorithm::Sha1, 6, counter as u64)
-                    .unwrap();
+            let got = compute_code_for_counter(
+                secret,
+                OtpType::Hotp,
+                OtpAlgorithm::Sha1,
+                6,
+                counter as u64,
+            )
+            .unwrap();
             assert_eq!(got, *exp, "HOTP mismatch at counter {counter}");
         }
     }
@@ -81,25 +90,38 @@ mod tests {
             b"1234567890123456789012345678901234567890123456789012345678901234",
         );
 
-        let c1 = generate_live_code(&sha1_b32, OtpType::Totp, OtpAlgorithm::Sha1, 8, 30, 0, 59)
-            .unwrap();
+        let c1 =
+            generate_live_code(&sha1_b32, OtpType::Totp, OtpAlgorithm::Sha1, 8, 30, 0, 59).unwrap();
         assert_eq!(c1.code, "94287082");
         assert_eq!(c1.remaining_secs, 1);
 
-        let c256 =
-            generate_live_code(&sha256_b32, OtpType::Totp, OtpAlgorithm::Sha256, 8, 30, 0, 59)
-                .unwrap();
+        let c256 = generate_live_code(
+            &sha256_b32,
+            OtpType::Totp,
+            OtpAlgorithm::Sha256,
+            8,
+            30,
+            0,
+            59,
+        )
+        .unwrap();
         assert_eq!(c256.code, "46119246");
 
-        let c512 =
-            generate_live_code(&sha512_b32, OtpType::Totp, OtpAlgorithm::Sha512, 8, 30, 0, 59)
-                .unwrap();
+        let c512 = generate_live_code(
+            &sha512_b32,
+            OtpType::Totp,
+            OtpAlgorithm::Sha512,
+            8,
+            30,
+            0,
+            59,
+        )
+        .unwrap();
         assert_eq!(c512.code, "90693936");
 
         // Steam Guard produces 5 uppercase characters from the Steam alphabet
-        let steam =
-            generate_live_code(&sha1_b32, OtpType::Steam, OtpAlgorithm::Sha1, 5, 30, 0, 59)
-                .unwrap();
+        let steam = generate_live_code(&sha1_b32, OtpType::Steam, OtpAlgorithm::Sha1, 5, 30, 0, 59)
+            .unwrap();
         assert_eq!(steam.code.len(), 5);
     }
 
@@ -154,12 +176,18 @@ mod tests {
     #[test]
     fn ckeys_vault_encrypt_decrypt_tamper_and_device_binding() {
         let mut payload = VaultPayload::new("Synthetic Test Vault");
-        payload
-            .entries
-            .push(sample_entry("Airline", "trip@example.com", "JBSWY3DPEHPK3PXP", true));
-        payload
-            .entries
-            .push(sample_entry("ColdCrypto", "vault@example.com", "GEZDGNBVGY3TQOJQ", false));
+        payload.entries.push(sample_entry(
+            "Airline",
+            "trip@example.com",
+            "JBSWY3DPEHPK3PXP",
+            true,
+        ));
+        payload.entries.push(sample_entry(
+            "ColdCrypto",
+            "vault@example.com",
+            "GEZDGNBVGY3TQOJQ",
+            false,
+        ));
 
         let pass = "correct-horse-battery-staple-99";
         let env = encrypt_vault(&payload, pass, KdfProfile::Standard, None).unwrap();

@@ -193,12 +193,20 @@ pub fn generate_live_code(
     }
 
     let safe_period = if period == 0 { 30 } else { period };
-    let safe_now = if unix_now_secs < 0 { 0u64 } else { unix_now_secs as u64 };
+    let safe_now = if unix_now_secs < 0 {
+        0u64
+    } else {
+        unix_now_secs as u64
+    };
     let step = safe_now / u64::from(safe_period);
     let elapsed = (safe_now % u64::from(safe_period)) as u32;
     let remaining = safe_period - elapsed;
 
-    let eff_digits = if otp_type == OtpType::Steam { 5 } else { digits };
+    let eff_digits = if otp_type == OtpType::Steam {
+        5
+    } else {
+        digits
+    };
     let code = compute_code_for_counter(secret_b32, otp_type, algorithm, eff_digits, step)?;
     let next_code =
         compute_code_for_counter(secret_b32, otp_type, algorithm, eff_digits, step + 1)?;
@@ -254,9 +262,9 @@ pub fn parse_otpauth_uri(uri: &str) -> Result<ParsedOtpAccount> {
         .strip_prefix("otpauth://")
         .ok_or(CipherKeysError::InvalidOtpUri("must start with otpauth://"))?;
 
-    let (kind_str, after_kind) = rest
-        .split_once('/')
-        .ok_or(CipherKeysError::InvalidOtpUri("missing type/label separator"))?;
+    let (kind_str, after_kind) = rest.split_once('/').ok_or(CipherKeysError::InvalidOtpUri(
+        "missing type/label separator",
+    ))?;
 
     let otp_type = match kind_str.to_ascii_lowercase().as_str() {
         "totp" => OtpType::Totp,
@@ -303,7 +311,11 @@ pub fn parse_otpauth_uri(uri: &str) -> Result<ParsedOtpAccount> {
                     "SHA1" | "SHA-1" => OtpAlgorithm::Sha1,
                     "SHA256" | "SHA-256" => OtpAlgorithm::Sha256,
                     "SHA512" | "SHA-512" => OtpAlgorithm::Sha512,
-                    _ => return Err(CipherKeysError::InvalidOtpParameter("unsupported algorithm")),
+                    _ => {
+                        return Err(CipherKeysError::InvalidOtpParameter(
+                            "unsupported algorithm",
+                        ))
+                    }
                 };
             }
             "digits" => {
@@ -369,7 +381,11 @@ pub fn parse_otpauth_uri(uri: &str) -> Result<ParsedOtpAccount> {
         secret,
         otp_type,
         algorithm,
-        digits: if otp_type == OtpType::Steam { 5 } else { digits },
+        digits: if otp_type == OtpType::Steam {
+            5
+        } else {
+            digits
+        },
         period,
         counter,
     })
@@ -382,7 +398,11 @@ pub fn build_otpauth_uri(acc: &ParsedOtpAccount) -> Zeroizing<String> {
         OtpType::Hotp => "hotp",
     };
     let label = if !acc.issuer.is_empty() && !acc.account.is_empty() {
-        format!("{}:{}", percent_encode(&acc.issuer), percent_encode(&acc.account))
+        format!(
+            "{}:{}",
+            percent_encode(&acc.issuer),
+            percent_encode(&acc.account)
+        )
     } else if !acc.account.is_empty() {
         percent_encode(&acc.account)
     } else {

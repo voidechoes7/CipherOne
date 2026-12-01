@@ -106,7 +106,9 @@ fn power_of_two_log(n: u32) -> Result<u8> {
     Ok(log_n)
 }
 
-fn aegis_db_to_accounts(db: AegisDatabase) -> Result<Vec<(ParsedOtpAccount, String, String, bool)>> {
+fn aegis_db_to_accounts(
+    db: AegisDatabase,
+) -> Result<Vec<(ParsedOtpAccount, String, String, bool)>> {
     let mut out = Vec::new();
     for e in db.entries {
         let otp_type = match e.entry_type.to_ascii_lowercase().as_str() {
@@ -189,7 +191,9 @@ pub fn import_aegis_json(
     let db_b64 = outer
         .db
         .as_str()
-        .ok_or(CipherKeysError::InvalidImportFormat("invalid Aegis db field"))?;
+        .ok_or(CipherKeysError::InvalidImportFormat(
+            "invalid Aegis db field",
+        ))?;
     let password = passphrase.ok_or(CipherKeysError::AuthenticationFailed)?;
     let slots = outer
         .header
@@ -200,7 +204,9 @@ pub fn import_aegis_json(
         .header
         .params
         .as_ref()
-        .ok_or(CipherKeysError::InvalidImportFormat("missing Aegis db params"))?;
+        .ok_or(CipherKeysError::InvalidImportFormat(
+            "missing Aegis db params",
+        ))?;
 
     let mut master_key: Option<Zeroizing<Vec<u8>>> = None;
 
@@ -218,8 +224,8 @@ pub fn import_aegis_json(
         let salt = hex::decode(salt_hex)
             .map_err(|_| CipherKeysError::InvalidImportFormat("invalid Aegis salt hex"))?;
         let log_n = power_of_two_log(n)?;
-        let scrypt_params = ScryptParams::new(log_n, r, p, 32)
-            .map_err(|_| CipherKeysError::KdfFailed)?;
+        let scrypt_params =
+            ScryptParams::new(log_n, r, p, 32).map_err(|_| CipherKeysError::KdfFailed)?;
 
         let mut derived = Zeroizing::new([0u8; 32]);
         scrypt(password.as_bytes(), &salt, &scrypt_params, derived.as_mut())
@@ -237,8 +243,8 @@ pub fn import_aegis_json(
             continue;
         }
 
-        let cipher = Aes256Gcm::new_from_slice(derived.as_ref())
-            .map_err(|_| CipherKeysError::KdfFailed)?;
+        let cipher =
+            Aes256Gcm::new_from_slice(derived.as_ref()).map_err(|_| CipherKeysError::KdfFailed)?;
         let nonce = Nonce::from_slice(&key_nonce_bytes);
         let tag = Tag::from_slice(&key_tag_bytes);
 
@@ -261,7 +267,9 @@ pub fn import_aegis_json(
     let db_tag_bytes = hex::decode(&db_params.tag)
         .map_err(|_| CipherKeysError::InvalidImportFormat("invalid db tag"))?;
     if db_nonce_bytes.len() != 12 || db_tag_bytes.len() != 16 {
-        return Err(CipherKeysError::InvalidImportFormat("invalid db GCM params"));
+        return Err(CipherKeysError::InvalidImportFormat(
+            "invalid db GCM params",
+        ));
     }
 
     let mut db_ct = Zeroizing::new(
@@ -346,9 +354,8 @@ pub fn export_aegis_encrypted_json(entries: &[OtpEntry], passphrase: &str) -> Re
         version: 2,
         entries: aegis_entries,
     };
-    let mut db_bytes = Zeroizing::new(
-        serde_json::to_vec(&db).map_err(|_| CipherKeysError::EncryptionFailed)?,
-    );
+    let mut db_bytes =
+        Zeroizing::new(serde_json::to_vec(&db).map_err(|_| CipherKeysError::EncryptionFailed)?);
 
     let mut master_key = Zeroizing::new([0u8; 32]);
     let mut db_nonce = [0u8; 12];
@@ -369,8 +376,13 @@ pub fn export_aegis_encrypted_json(entries: &[OtpEntry], passphrase: &str) -> Re
     // Derive KEK with Aegis-standard scrypt(N=32768, r=8, p=1)
     let scrypt_params = ScryptParams::new(15, 8, 1, 32).map_err(|_| CipherKeysError::KdfFailed)?;
     let mut derived = Zeroizing::new([0u8; 32]);
-    scrypt(passphrase.as_bytes(), &slot_salt, &scrypt_params, derived.as_mut())
-        .map_err(|_| CipherKeysError::KdfFailed)?;
+    scrypt(
+        passphrase.as_bytes(),
+        &slot_salt,
+        &scrypt_params,
+        derived.as_mut(),
+    )
+    .map_err(|_| CipherKeysError::KdfFailed)?;
 
     let mut wrapped_mk = Zeroizing::new(master_key.to_vec());
     let slot_cipher = Aes256Gcm::new_from_slice(derived.as_ref())
@@ -503,7 +515,9 @@ pub fn import_twofas_json(raw: &[u8]) -> Result<Vec<(ParsedOtpAccount, String, S
         ));
     }
     if out.is_empty() {
-        return Err(CipherKeysError::InvalidImportFormat("no services in 2FAS file"));
+        return Err(CipherKeysError::InvalidImportFormat(
+            "no services in 2FAS file",
+        ));
     }
     Ok(out)
 }

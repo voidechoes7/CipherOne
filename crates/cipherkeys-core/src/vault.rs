@@ -136,12 +136,7 @@ impl VaultPayload {
     /// Returns a cloned payload containing ONLY `travel == true` entries.
     /// Non-travel secrets are physically absent from the resulting Travel Vault.
     pub fn travel_only_clone(&self, travel_name: Option<String>) -> Self {
-        let entries = self
-            .entries
-            .iter()
-            .filter(|e| e.travel)
-            .cloned()
-            .collect();
+        let entries = self.entries.iter().filter(|e| e.travel).cloned().collect();
         Self {
             version: VAULT_VERSION,
             vault_id: Uuid::new_v4().to_string(),
@@ -281,9 +276,8 @@ pub fn encrypt_vault(
         )
         .map_err(|_| CipherKeysError::EncryptionFailed)?;
 
-    let plaintext = Zeroizing::new(
-        serde_json::to_vec(payload).map_err(|_| CipherKeysError::EncryptionFailed)?,
-    );
+    let plaintext =
+        Zeroizing::new(serde_json::to_vec(payload).map_err(|_| CipherKeysError::EncryptionFailed)?);
     let dek_cipher = XChaCha20Poly1305::new(dek.as_ref().into());
     let ciphertext = dek_cipher
         .encrypt(
@@ -319,9 +313,8 @@ pub fn reencrypt_payload_with_dek(
     let mut payload_nonce = [0u8; 24];
     OsRng.fill_bytes(&mut payload_nonce);
 
-    let plaintext = Zeroizing::new(
-        serde_json::to_vec(payload).map_err(|_| CipherKeysError::EncryptionFailed)?,
-    );
+    let plaintext =
+        Zeroizing::new(serde_json::to_vec(payload).map_err(|_| CipherKeysError::EncryptionFailed)?);
     let dek_cipher = XChaCha20Poly1305::new(dek.into());
     let ciphertext = dek_cipher
         .encrypt(

@@ -160,10 +160,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
             fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {e}"))?;
         }
     }
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("vault");
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("vault");
     let tmp_path = path.with_file_name(format!(".{file_name}.{}.tmp", Uuid::new_v4()));
     path_guard::reject_symlink(&tmp_path)?;
 
@@ -206,9 +203,8 @@ fn decode_device_pepper(pepper_b64: Option<String>) -> Result<Option<Zeroizing<V
 }
 
 fn persist_session(session: &mut UnlockedKeysSession) -> Result<(), String> {
-    let next_env =
-        reencrypt_payload_with_dek(&session.envelope, &*session.dek, &session.payload)
-            .map_err(|e| e.to_string())?;
+    let next_env = reencrypt_payload_with_dek(&session.envelope, &*session.dek, &session.payload)
+        .map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec_pretty(&next_env)
         .map_err(|_| "Failed to serialize encrypted vault".to_string())?;
     write_atomic(&session.path, &bytes)?;
@@ -287,7 +283,10 @@ pub struct ExportSummary {
 pub fn keys_default_vault_path(app: AppHandle) -> Result<String, String> {
     let dir = default_vault_dir(&app);
     let _ = fs::create_dir_all(&dir);
-    Ok(dir.join("CipherKeys_Vault.ckeys").to_string_lossy().into_owned())
+    Ok(dir
+        .join("CipherKeys_Vault.ckeys")
+        .to_string_lossy()
+        .into_owned())
 }
 
 #[tauri::command]
@@ -646,7 +645,12 @@ pub fn keys_upsert_entry(
     };
 
     if let Some(existing_id) = input.id.as_deref().filter(|s| !s.trim().is_empty()) {
-        if let Some(entry) = sess.payload.entries.iter_mut().find(|e| e.id == existing_id) {
+        if let Some(entry) = sess
+            .payload
+            .entries
+            .iter_mut()
+            .find(|e| e.id == existing_id)
+        {
             if let Some(raw_sec) = input.secret.as_deref().filter(|s| !s.trim().is_empty()) {
                 entry.secret = normalize_and_validate_base32(raw_sec).map_err(|e| e.to_string())?;
             }
@@ -766,7 +770,10 @@ pub fn keys_toggle_favorite(state: State<'_, KeysSharedState>, id: String) -> Re
 }
 
 #[tauri::command]
-pub fn keys_increment_hotp(state: State<'_, KeysSharedState>, id: String) -> Result<String, String> {
+pub fn keys_increment_hotp(
+    state: State<'_, KeysSharedState>,
+    id: String,
+) -> Result<String, String> {
     let mut g = state
         .session
         .lock()
@@ -961,8 +968,8 @@ pub fn keys_import_file(
                 .collect();
             (list, "CipherKeys Encrypted Vault (.ckeys)".to_string())
         } else if is_aegis_json(&raw) {
-            let accounts = import_aegis_json(&raw, passphrase.as_deref())
-                .map_err(|e| e.to_string())?;
+            let accounts =
+                import_aegis_json(&raw, passphrase.as_deref()).map_err(|e| e.to_string())?;
             let list = accounts
                 .into_iter()
                 .map(|(acc, group, note, fav)| {
@@ -1052,8 +1059,8 @@ pub fn keys_export_ckeys(
         None,
     )
     .map_err(|e| e.to_string())?;
-    let bytes = serde_json::to_vec_pretty(&env)
-        .map_err(|_| "Failed to serialize backup".to_string())?;
+    let bytes =
+        serde_json::to_vec_pretty(&env).map_err(|_| "Failed to serialize backup".to_string())?;
     write_atomic(&target, &bytes)?;
     state.touch();
 
