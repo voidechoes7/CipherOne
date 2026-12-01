@@ -15,9 +15,9 @@ pub use otp::{
     parse_otpauth_uri, LiveOtpCode, OtpAlgorithm, OtpType, ParsedOtpAccount,
 };
 pub use vault::{
-    decrypt_vault, encrypt_vault, is_ckeys_vault, reencrypt_payload_with_dek, verify_backup_bytes,
-    BackupVerificationReport, EncryptedVaultFile, KdfParamsHeader, KdfProfile, OtpEntry,
-    VaultPayload, VAULT_MAGIC, VAULT_VERSION,
+    decrypt_vault, encrypt_vault, encrypt_vault_with_dek, is_ckeys_vault,
+    reencrypt_payload_with_dek, verify_backup_bytes, BackupVerificationReport, EncryptedVaultFile,
+    KdfParamsHeader, KdfProfile, OtpEntry, VaultPayload, VAULT_MAGIC, VAULT_VERSION,
 };
 
 #[cfg(test)]

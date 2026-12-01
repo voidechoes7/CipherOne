@@ -231,16 +231,14 @@ fn payload_aad(vault_id: &str, kdf: &KdfParamsHeader, device_bound: bool) -> Vec
     .into_bytes()
 }
 
-/// Encrypts a `VaultPayload` into a `.ckeys` authenticated envelope (Argon2id + XChaCha20-Poly1305).
-///
-/// If `device_pepper` is `Some(bytes)`, the KEK is dual-factor bound via HKDF to both the user's
-/// Argon2id-derived passphrase key AND the hardware-backed Android Keystore pepper.
-pub fn encrypt_vault(
+/// Encrypts a `VaultPayload` into a `.ckeys` authenticated envelope (Argon2id + XChaCha20-Poly1305)
+/// and returns both the envelope and its zeroized 256-bit DEK.
+pub fn encrypt_vault_with_dek(
     payload: &VaultPayload,
     passphrase: &str,
     profile: KdfProfile,
     device_pepper: Option<&[u8]>,
-) -> Result<EncryptedVaultFile> {
+) -> Result<(EncryptedVaultFile, Zeroizing<[u8; 32]>)> {
     if passphrase.len() < 8 {
         return Err(CipherKeysError::WeakPassphrase);
     }
@@ -284,7 +282,7 @@ pub fn encrypt_vault(
         )
         .map_err(|_| CipherKeysError::EncryptionFailed)?;
 
-    Ok(EncryptedVaultFile {
+    let envelope = EncryptedVaultFile {
         magic: VAULT_MAGIC.to_string(),
         version: VAULT_VERSION,
         vault_id: payload.vault_id.clone(),
@@ -295,7 +293,22 @@ pub fn encrypt_vault(
         wrapped_dek_b64: base64::engine::general_purpose::STANDARD.encode(wrapped_dek),
         payload_nonce_b64: base64::engine::general_purpose::STANDARD.encode(payload_nonce),
         ciphertext_b64: base64::engine::general_purpose::STANDARD.encode(ciphertext),
-    })
+    };
+    Ok((envelope, dek))
+}
+
+/// Encrypts a `VaultPayload` into a `.ckeys` authenticated envelope (Argon2id + XChaCha20-Poly1305).
+///
+/// If `device_pepper` is `Some(bytes)`, the KEK is dual-factor bound via HKDF to both the user's
+/// Argon2id-derived passphrase key AND the hardware-backed Android Keystore pepper.
+pub fn encrypt_vault(
+    payload: &VaultPayload,
+    passphrase: &str,
+    profile: KdfProfile,
+    device_pepper: Option<&[u8]>,
+) -> Result<EncryptedVaultFile> {
+    let (env, _dek) = encrypt_vault_with_dek(payload, passphrase, profile, device_pepper)?;
+    Ok(env)
 }
 
 /// Re-encrypts an already-unlocked vault using its existing DEK and KDF/KEK metadata (fast atomic save

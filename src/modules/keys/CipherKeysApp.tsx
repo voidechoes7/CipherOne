@@ -749,9 +749,15 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
 
   // ── LOCKED / CREATE VAULT SCREEN ───────────────────────────────────────────
   if (!status?.unlocked) {
+    const canSubmit =
+      authMode === "unlock"
+        ? passphrase.length >= 8
+        : passphrase.length >= 8 && passphrase === confirmPassphrase;
+
     return (
       <div
-        className="flex h-full w-full flex-col overflow-y-auto bg-[#060913] text-slate-100"
+        className="relative h-full w-full overflow-y-auto overscroll-contain bg-[#060913] text-slate-100"
+        style={{ WebkitOverflowScrolling: "touch" }}
         data-keys-layout={uiLayout}
       >
         <div
@@ -763,48 +769,48 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
           }}
         />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-5 px-4 py-8">
+        <div className="relative z-10 mx-auto flex min-h-full w-full max-w-md flex-col justify-start gap-4 px-4 pt-5 pb-32 sm:justify-center sm:py-8">
           <div className="flex flex-col items-center text-center">
-            <div className="mb-3 h-22 w-22 overflow-hidden rounded-[1.5rem] border border-cyan-400/40 bg-slate-950 p-1 shadow-[0_0_32px_rgba(6,182,212,0.3)]">
+            <div className="mb-2.5 h-16 w-16 overflow-hidden rounded-2xl border border-cyan-400/40 bg-slate-950 p-1 shadow-[0_0_28px_rgba(6,182,212,0.3)] sm:h-20 sm:w-20 sm:rounded-[1.4rem]">
               <img
                 src={logoSrc}
                 alt="CipherKeys 2FA"
-                className="h-full w-full rounded-[1.25rem] object-cover"
+                className="h-full w-full rounded-[0.85rem] object-cover sm:rounded-[1.15rem]"
               />
             </div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-extrabold tracking-tight">
+              <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">
                 Cipher<span className="text-cyan-400">Keys</span>
               </h1>
               <span className="rounded-full border border-fuchsia-400/40 bg-fuchsia-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-fuchsia-300">
                 v{appVersion}
               </span>
             </div>
-            <p className="mt-1 text-xs text-slate-400">
-              Autenticador 2FA Zero-Knowledge · Argon2id + XChaCha20-Poly1305 · Modo Viaje
+            <p className="mt-1 text-[11px] text-slate-400 sm:text-xs">
+              2FA Zero-Knowledge · Argon2id + XChaCha20-Poly1305 · Modo Viaje
             </p>
-            <div className="mt-2.5 flex flex-wrap justify-center gap-1.5 text-[10px]">
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-300">
-                <WifiOff className="h-3 w-3" /> Sin Permiso INTERNET
+            <div className="mt-2 flex flex-wrap justify-center gap-1.5 text-[10px]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-300">
+                <WifiOff className="h-3 w-3" /> Sin INTERNET
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-0.5 font-semibold text-cyan-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 font-semibold text-cyan-300">
                 <ShieldCheck className="h-3 w-3" /> FLAG_SECURE
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-fuchsia-500/35 bg-fuchsia-500/10 px-2.5 py-0.5 font-semibold text-fuchsia-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-fuchsia-500/35 bg-fuchsia-500/10 px-2 py-0.5 font-semibold text-fuchsia-300">
                 <Plane className="h-3 w-3" /> Modo Viaje
               </span>
             </div>
           </div>
 
-          <div className={`${cardRadius} border border-white/12 bg-slate-900/75 p-5 shadow-2xl backdrop-blur-xl`}>
-            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-950/70 p-1">
+          <div className={`${cardRadius} border border-white/12 bg-slate-900/80 p-4 shadow-2xl backdrop-blur-xl sm:p-5`}>
+            <div className="mb-3.5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-950/70 p-1">
               <button
                 type="button"
                 onClick={() => {
                   setAuthMode("unlock");
                   setError(null);
                 }}
-                className={`h-9 rounded-lg text-xs font-bold transition ${
+                className={`h-10 rounded-lg text-xs font-bold transition ${
                   authMode === "unlock"
                     ? "bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/40"
                     : "text-slate-400 hover:text-slate-200"
@@ -818,7 +824,7 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                   setAuthMode("create");
                   setError(null);
                 }}
-                className={`h-9 rounded-lg text-xs font-bold transition ${
+                className={`h-10 rounded-lg text-xs font-bold transition ${
                   authMode === "create"
                     ? "bg-fuchsia-500/20 text-fuchsia-300 ring-1 ring-fuchsia-400/40"
                     : "text-slate-400 hover:text-slate-200"
@@ -852,7 +858,7 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
               </div>
             )}
 
-            <form onSubmit={(e) => void handleCreateOrUnlock(e)} className="space-y-3.5">
+            <form onSubmit={(e) => void handleCreateOrUnlock(e)} className="space-y-3">
               {authMode === "create" && (
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-slate-300">
@@ -862,7 +868,7 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                     type="text"
                     value={vaultName}
                     onChange={(e) => setVaultName(e.target.value)}
-                    placeholder="Ej. CipherKeys Viaje Europa"
+                    placeholder="Ej. CipherKeys Viaje"
                     className="h-11 w-full rounded-xl border border-white/15 bg-slate-950/80 px-3.5 text-sm text-white outline-none focus:border-cyan-400"
                   />
                 </div>
@@ -878,7 +884,7 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                     value={passphrase}
                     onChange={(e) => setPassphrase(e.target.value)}
                     placeholder="••••••••••••••••"
-                    autoFocus
+                    autoComplete="off"
                     className="h-11 w-full rounded-xl border border-white/15 bg-slate-950/80 pl-3.5 pr-10 text-sm text-white outline-none focus:border-cyan-400"
                   />
                   <button
@@ -903,11 +909,39 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                       value={confirmPassphrase}
                       onChange={(e) => setConfirmPassphrase(e.target.value)}
                       placeholder="Repite la frase maestra"
+                      autoComplete="off"
                       className="h-11 w-full rounded-xl border border-white/15 bg-slate-950/80 px-3.5 text-sm text-white outline-none focus:border-cyan-400"
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  {/* Primary CTA placed right under password fields so it is ALWAYS visible even with mobile keyboard open */}
+                  {error && (
+                    <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                      {error}
+                    </div>
+                  )}
+                  {notice && (
+                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
+                      {notice}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 via-sky-500 to-fuchsia-600 px-4 text-sm font-extrabold text-white shadow-[0_8px_28px_rgba(6,182,212,0.35)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Shield className="h-4.5 w-4.5" />
+                    <span>
+                      {busy
+                        ? "Creando bóveda Argon2id…"
+                        : canSubmit
+                          ? "Crear Bóveda Cifrada"
+                          : "Crear Bóveda Cifrada (mín. 8 chars)"}
+                    </span>
+                  </button>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => setKdfProfile("standard")}
@@ -935,7 +969,7 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                   </div>
 
                   {hwKeystoreAvailable && (
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs">
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-xs">
                       <input
                         type="checkbox"
                         checked={bindHardwareKeystore}
@@ -944,11 +978,11 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                       />
                       <div>
                         <div className="font-bold text-emerald-300">
-                          Envolver con Android Keystore Hardware + Passphrase
+                          Android Keystore Hardware + Passphrase
                         </div>
                         <div className="text-[10px] text-slate-300">
-                          Doble factor criptográfico local (TEE/StrongBox + Argon2id). Los backups
-                          exportados siempre siguen siendo portables entre dispositivos.
+                          Doble factor local (TEE/StrongBox + Argon2id). Los backups exportados
+                          siempre siguen siendo portables.
                         </div>
                       </div>
                     </label>
@@ -956,31 +990,29 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                 </>
               )}
 
-              {error && (
-                <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
-                  {error}
-                </div>
-              )}
-              {notice && (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
-                  {notice}
-                </div>
-              )}
+              {authMode === "unlock" && (
+                <>
+                  {error && (
+                    <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                      {error}
+                    </div>
+                  )}
+                  {notice && (
+                    <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
+                      {notice}
+                    </div>
+                  )}
 
-              <button
-                type="submit"
-                disabled={busy}
-                className={`inline-flex w-full items-center justify-center gap-2 bg-gradient-to-r from-cyan-500 via-sky-500 to-fuchsia-600 px-4 text-white shadow-[0_8px_28px_rgba(6,182,212,0.3)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50 ${btnPrimaryHeight}`}
-              >
-                {authMode === "create" ? <Shield className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-                <span>
-                  {busy
-                    ? "Derivando clave Argon2id…"
-                    : authMode === "create"
-                      ? "Crear Bóveda Cifrada"
-                      : "Desbloquear CipherKeys"}
-                </span>
-              </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 via-sky-500 to-fuchsia-600 px-4 text-sm font-extrabold text-white shadow-[0_8px_28px_rgba(6,182,212,0.35)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <Unlock className="h-4.5 w-4.5" />
+                    <span>{busy ? "Derivando clave Argon2id…" : "Desbloquear CipherKeys"}</span>
+                  </button>
+                </>
+              )}
             </form>
 
             {/* Pre-Trip Dry-Run Backup Verifier available even when locked */}

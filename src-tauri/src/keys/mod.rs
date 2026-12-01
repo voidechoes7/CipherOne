@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use chrono::Utc;
 use cipherkeys_core::{
-    build_otpauth_uri, decrypt_vault, encrypt_vault, export_aegis_encrypted_json,
-    generate_live_code, import_aegis_json, import_twofas_json, is_aegis_json, is_ckeys_vault,
-    normalize_and_validate_base32, parse_otp_text_batch, reencrypt_payload_with_dek,
-    verify_backup_bytes, BackupVerificationReport, EncryptedVaultFile, KdfProfile, OtpAlgorithm,
-    OtpEntry, OtpType, ParsedOtpAccount, VaultPayload,
+    build_otpauth_uri, decrypt_vault, encrypt_vault, encrypt_vault_with_dek,
+    export_aegis_encrypted_json, generate_live_code, import_aegis_json, import_twofas_json,
+    is_aegis_json, is_ckeys_vault, normalize_and_validate_base32, parse_otp_text_batch,
+    reencrypt_payload_with_dek, verify_backup_bytes, BackupVerificationReport, EncryptedVaultFile,
+    KdfProfile, OtpAlgorithm, OtpEntry, OtpType, ParsedOtpAccount, VaultPayload,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -364,7 +364,7 @@ pub fn keys_vault_status(
 }
 
 #[tauri::command]
-pub fn keys_create_vault(
+pub async fn keys_create_vault(
     app: AppHandle,
     state: State<'_, KeysSharedState>,
     path: Option<String>,
@@ -386,24 +386,24 @@ pub fn keys_create_vault(
 
     let payload = VaultPayload::new(vault_name);
     let kdf_profile = profile.unwrap_or(KdfProfile::Standard);
-    let envelope = encrypt_vault(
-        &payload,
-        &passphrase,
-        kdf_profile,
-        pepper.as_ref().map(|v| v.as_slice()),
-    )
-    .map_err(|e| e.to_string())?;
+    let target_clone = target.clone();
+    let payload_clone = payload.clone();
 
-    let bytes = serde_json::to_vec_pretty(&envelope)
-        .map_err(|_| "Failed to serialize new vault".to_string())?;
-    write_atomic(&target, &bytes)?;
-
-    let (dec_payload, dek) = decrypt_vault(
-        &envelope,
-        &passphrase,
-        pepper.as_ref().map(|v| v.as_slice()),
-    )
-    .map_err(|e| e.to_string())?;
+    let (envelope, dek) = tauri::async_runtime::spawn_blocking(move || {
+        let (envelope, dek) = encrypt_vault_with_dek(
+            &payload_clone,
+            &passphrase,
+            kdf_profile,
+            pepper.as_ref().map(|v| v.as_slice()),
+        )
+        .map_err(|e| e.to_string())?;
+        let bytes = serde_json::to_vec_pretty(&envelope)
+            .map_err(|_| "Failed to serialize new vault".to_string())?;
+        write_atomic(&target_clone, &bytes)?;
+        Ok::<_, String>((envelope, dek))
+    })
+    .await
+    .map_err(|e| format!("Vault creation task failed: {e}"))??;
 
     {
         let mut g = state
@@ -414,7 +414,7 @@ pub fn keys_create_vault(
             path: target.clone(),
             envelope,
             dek,
-            payload: dec_payload,
+            payload,
         });
     }
     state.touch();
@@ -422,7 +422,7 @@ pub fn keys_create_vault(
 }
 
 #[tauri::command]
-pub fn keys_unlock_vault(
+pub async fn keys_unlock_vault(
     app: AppHandle,
     state: State<'_, KeysSharedState>,
     path: Option<String>,
@@ -433,24 +433,31 @@ pub fn keys_unlock_vault(
         Some(p) if !p.trim().is_empty() => resolve_io_path(&app, &p)?,
         _ => default_vault_dir(&app).join("CipherKeys_Vault.ckeys"),
     };
-    let _guard = StagedFileGuard::for_path(&target);
-    path_guard::reject_symlink(&target)?;
-
-    let meta = fs::metadata(&target).map_err(|_| "Vault file not found".to_string())?;
-    if meta.len() > MAX_IMPORT_FILE_BYTES {
-        return Err("Vault file exceeds maximum allowed size".to_string());
-    }
-    let raw = fs::read(&target).map_err(|e| format!("Failed to read vault: {e}"))?;
-    let envelope: EncryptedVaultFile =
-        serde_json::from_slice(&raw).map_err(|_| "Invalid .ckeys vault format".to_string())?;
-
     let pepper = decode_device_pepper(device_pepper_b64)?;
-    let (payload, dek) = decrypt_vault(
-        &envelope,
-        &passphrase,
-        pepper.as_ref().map(|v| v.as_slice()),
-    )
-    .map_err(|e| e.to_string())?;
+    let target_clone = target.clone();
+
+    let (envelope, payload, dek) = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = StagedFileGuard::for_path(&target_clone);
+        path_guard::reject_symlink(&target_clone)?;
+
+        let meta = fs::metadata(&target_clone).map_err(|_| "Vault file not found".to_string())?;
+        if meta.len() > MAX_IMPORT_FILE_BYTES {
+            return Err("Vault file exceeds maximum allowed size".to_string());
+        }
+        let raw = fs::read(&target_clone).map_err(|e| format!("Failed to read vault: {e}"))?;
+        let envelope: EncryptedVaultFile =
+            serde_json::from_slice(&raw).map_err(|_| "Invalid .ckeys vault format".to_string())?;
+
+        let (payload, dek) = decrypt_vault(
+            &envelope,
+            &passphrase,
+            pepper.as_ref().map(|v| v.as_slice()),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok::<_, String>((envelope, payload, dek))
+    })
+    .await
+    .map_err(|e| format!("Vault unlock task failed: {e}"))??;
 
     {
         let mut g = state
