@@ -14,32 +14,22 @@ type HmacSha512 = Hmac<Sha512>;
 const STEAM_ALPHABET: &[u8; 26] = b"23456789BCDFGHJKMNPQRTVWXY";
 const MAX_MIGRATION_BYTES: usize = 512 * 1024; // 512 KiB DoS guard
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OtpType {
+    #[default]
     Totp,
     Hotp,
     Steam,
 }
 
-impl Default for OtpType {
-    fn default() -> Self {
-        Self::Totp
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum OtpAlgorithm {
+    #[default]
     Sha1,
     Sha256,
     Sha512,
-}
-
-impl Default for OtpAlgorithm {
-    fn default() -> Self {
-        Self::Sha1
-    }
 }
 
 pub mod serde_zeroizing_string {
@@ -341,24 +331,22 @@ pub fn parse_otpauth_uri(uri: &str) -> Result<ParsedOtpAccount> {
                     .parse()
                     .map_err(|_| CipherKeysError::InvalidOtpParameter("invalid counter"))?;
             }
-            "encoder" => {
-                if val.eq_ignore_ascii_case("steam") {
-                    return Ok(ParsedOtpAccount {
-                        issuer: if issuer.is_empty() {
-                            "Steam".to_string()
-                        } else {
-                            issuer
-                        },
-                        account,
-                        secret: secret
-                            .ok_or(CipherKeysError::InvalidOtpUri("missing secret parameter"))?,
-                        otp_type: OtpType::Steam,
-                        algorithm: OtpAlgorithm::Sha1,
-                        digits: 5,
-                        period: 30,
-                        counter: 0,
-                    });
-                }
+            "encoder" if val.eq_ignore_ascii_case("steam") => {
+                return Ok(ParsedOtpAccount {
+                    issuer: if issuer.is_empty() {
+                        "Steam".to_string()
+                    } else {
+                        issuer
+                    },
+                    account,
+                    secret: secret
+                        .ok_or(CipherKeysError::InvalidOtpUri("missing secret parameter"))?,
+                    otp_type: OtpType::Steam,
+                    algorithm: OtpAlgorithm::Sha1,
+                    digits: 5,
+                    period: 30,
+                    counter: 0,
+                });
             }
             _ => {}
         }

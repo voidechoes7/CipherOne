@@ -19,19 +19,14 @@ use crate::otp::{generate_live_code, normalize_and_validate_base32, OtpAlgorithm
 pub const VAULT_MAGIC: &str = "CIPHERKEYS-VAULT-V1";
 pub const VAULT_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KdfProfile {
     /// 64 MiB RAM, 4 iterations, 1 lane (Argon2id) — stronger than OWASP 2024 & Aegis default.
+    #[default]
     Standard,
     /// 128 MiB RAM, 5 iterations, 1 lane (Argon2id) — high-security travel/cold-storage profile.
     Paranoid,
-}
-
-impl Default for KdfProfile {
-    fn default() -> Self {
-        Self::Standard
-    }
 }
 
 impl KdfProfile {
