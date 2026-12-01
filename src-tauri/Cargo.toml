@@ -18,6 +18,7 @@ tauri-build = { version = "2", features = [] }
 base64.workspace = true
 chrono.workspace = true
 ciphergen-core = { path = "../crates/ciphergen-core" }
+cipherkeys-core = { path = "../crates/cipherkeys-core" }
 cipherkit-core = { path = "../crates/cipherkit-core" }
 cipherpass-core = { path = "../crates/cipherpass-core" }
 ciphersign-core = { path = "../crates/ciphersign-core" }

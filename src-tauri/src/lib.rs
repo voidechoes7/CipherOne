@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod genx;
+pub mod keys;
 pub mod kit;
 pub mod pass;
 pub mod path_guard;
@@ -14,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_ios_folder::IosFolderExt;
 
+use keys::KeysSharedState;
 use pass::PassSharedState;
 use sign::SignSharedState;
 use vault::state::VaultAppState;
@@ -23,6 +25,7 @@ pub struct CipherOneSecurityStatus {
     pub vault_unlocked_count: usize,
     pub pass_unlocked: bool,
     pub sign_unlocked_count: usize,
+    pub keys_unlocked: bool,
 }
 
 #[tauri::command]
@@ -30,11 +33,13 @@ fn cipherone_security_status(
     vault_state: State<'_, VaultAppState>,
     pass_state: State<'_, Arc<PassSharedState>>,
     sign_state: State<'_, SignSharedState>,
+    keys_state: State<'_, KeysSharedState>,
 ) -> CipherOneSecurityStatus {
     CipherOneSecurityStatus {
         vault_unlocked_count: vault_state.unlocked_count(),
         pass_unlocked: pass_state.is_unlocked(),
         sign_unlocked_count: sign_state.unlocked_count(),
+        keys_unlocked: keys_state.is_unlocked(),
     }
 }
 
@@ -44,6 +49,7 @@ fn cipherone_lock_all(
     vault_state: State<'_, VaultAppState>,
     pass_state: State<'_, Arc<PassSharedState>>,
     sign_state: State<'_, SignSharedState>,
+    keys_state: State<'_, KeysSharedState>,
 ) -> CipherOneSecurityStatus {
     let locked_vaults = vault_state.lock_all();
     if !locked_vaults.is_empty() {
@@ -51,12 +57,14 @@ fn cipherone_lock_all(
     }
     let _ = pass_state.lock_and_zeroize(&app);
     let _ = sign_state.lock_all();
+    let _ = keys_state.lock_and_zeroize();
     let _ = app.clipboard().clear();
     let _ = app.ios_folder().cleanup_picked_files();
     CipherOneSecurityStatus {
         vault_unlocked_count: 0,
         pass_unlocked: false,
         sign_unlocked_count: 0,
+        keys_unlocked: false,
     }
 }
 
@@ -95,6 +103,7 @@ pub fn run() {
     let vault_state = VaultAppState::new();
     let pass_state = Arc::new(PassSharedState::new());
     let sign_state = SignSharedState::new();
+    let keys_state = KeysSharedState::new();
     let pass_setup_state = Arc::clone(&pass_state);
 
     let builder = tauri::Builder::default()
@@ -110,11 +119,17 @@ pub fn run() {
         .manage(vault_state)
         .manage(pass_state)
         .manage(sign_state)
+        .manage(keys_state)
         .setup(move |app| {
             let handle = app.handle().clone();
 
+            #[cfg(desktop)]
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.set_content_protected(true);
+            }
+
             // Initialize isolated per-module storage directories:
-            // - Private config: app_local_data_dir/{ciphervault,cipherpass,ciphergenx,ciphersign,cipherkit}/
+            // - Private config: app_local_data_dir/{ciphervault,cipherpass,ciphergenx,ciphersign,cipherkit,cipherkeys}/
             // - On iOS, CipherVault vaults/exports/archives live inside Documents/CipherVault
             //   so they appear directly in the iOS Files app (On My iPhone -> CipherOne).
             if let Ok(base) = app
@@ -147,12 +162,17 @@ pub fn run() {
 
                 let kit_dir = base.join("cipherkit");
                 let _ = std::fs::create_dir_all(&kit_dir);
+
+                let keys_dir = base.join("cipherkeys");
+                let _ = std::fs::create_dir_all(&keys_dir);
             }
 
             let vault_bg = app.state::<VaultAppState>().inner().clone();
             vault::state::spawn_autolock_task(handle.clone(), vault_bg);
             let sign_bg = app.state::<SignSharedState>().inner().clone();
             sign::spawn_sign_autolock_task(handle.clone(), sign_bg);
+            let keys_bg = app.state::<KeysSharedState>().inner().clone();
+            keys::spawn_keys_autolock_task(handle.clone(), keys_bg);
             pass::start_background_tasks(handle, pass_setup_state);
 
             Ok(())
@@ -298,6 +318,28 @@ pub fn run() {
             kit::kit_generate_pdf_preview,
             kit::kit_save_pdf,
             kit::kit_secure_delete_pdf,
+            // CipherKeys (Zero-Knowledge 2FA TOTP/HOTP/Steam Vault · Argon2id + XChaCha20-Poly1305 + Travel Mode)
+            keys::keys_default_vault_path,
+            keys::keys_default_export_dir,
+            keys::keys_vault_status,
+            keys::keys_create_vault,
+            keys::keys_unlock_vault,
+            keys::keys_lock_vault,
+            keys::keys_set_autolock_secs,
+            keys::keys_set_clock_offset,
+            keys::keys_change_passphrase,
+            keys::keys_list_codes,
+            keys::keys_upsert_entry,
+            keys::keys_delete_entry,
+            keys::keys_toggle_travel,
+            keys::keys_toggle_favorite,
+            keys::keys_increment_hotp,
+            keys::keys_reveal_otpauth_uri,
+            keys::keys_import_uri_text,
+            keys::keys_import_file,
+            keys::keys_export_ckeys,
+            keys::keys_export_aegis_encrypted,
+            keys::keys_verify_backup_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running CipherOne application");

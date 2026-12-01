@@ -1,0 +1,27 @@
+[package]
+name = "cipherkeys-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Zero-knowledge offline 2FA TOTP/HOTP/Steam vault engine (Argon2id + XChaCha20-Poly1305 + Aegis/Google/2FAS interoperability + Travel Mode)"
+
+[dependencies]
+aes-gcm = "0.10"
+argon2.workspace = true
+base32.workspace = true
+base64.workspace = true
+chacha20poly1305.workspace = true
+chrono.workspace = true
+hex.workspace = true
+hkdf = "0.12"
+hmac.workspace = true
+rand_core.workspace = true
+scrypt = "0.11"
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zeroize.workspace = true

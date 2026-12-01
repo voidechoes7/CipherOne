@@ -145,7 +145,12 @@ jobs:
 
           manifest = "src-tauri/gen/android/app/src/main/AndroidManifest.xml"
           m = open(manifest, "r", encoding="utf-8").read()
+          if 'xmlns:tools=' not in m:
+              m = m.replace("<manifest ", '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+          # Strip any android.permission.INTERNET and block transitive merger via tools:node="remove"
+          m = re.sub(r'<uses-permission[^>]*android\.permission\.INTERNET[^>]*/?>', '', m)
           perms = [
+              '<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />',
               '<uses-permission android:name="android.permission.USE_BIOMETRIC" />',
               '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
               '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
@@ -248,6 +253,12 @@ jobs:
 
           rm -f dist-apk/release.keystore
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT_APK"
+          echo "=== Verifying Zero-Network Manifest (no INTERNET permission) ==="
+          "$BUILD_TOOLS/aapt2" dump permissions "$OUT_APK"
+          if "$BUILD_TOOLS/aapt2" dump permissions "$OUT_APK" | grep -q "android.permission.INTERNET"; then
+            echo "ERROR: android.permission.INTERNET leaked into release APK!"
+            exit 1
+          fi
           ls -lh "$OUT_APK"
       - uses: actions/upload-artifact@v4
         with:
@@ -326,7 +337,7 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
             TAG="v${APP_VER}"
           fi
-          NOTES="CipherOne $TAG — Multi-UI Architecture Release (iOS Sideloadly .ipa + Android .apk + Windows .exe + Linux .deb/.AppImage). What's new in v1.6.0: (1) 4 Independent Structural UI Layouts without altering the original Base UI: Base Original (Liquid Glass untouched), Bitwarden Pro (crisp high-legibility enterprise layout, practical dropdown menus, circular avatars & explicit action buttons), Touch Pro Bento XL (ergonomic 52px+ big touch buttons & Bento tile grids built for effortless one-handed use), and Neo Studio (modern Apple/Linear-inspired studio surfaces & floating capsule dock); (2) Full Independent Customization: configure the Master Hub and each of the 5 apps (CipherVault, CipherPass, CipherGenX, CipherSign, CipherKit) independently from each app's Settings or globally from Master Hub Settings with live wireframe previews; (3) Redesigned practical CipherVault FileExplorer action menus, instant vault search, big Copy/Regenerate hero deck in CipherGenX, and ergonomic navigation docks across all modules; (4) Includes all v1.5.0 features (Move-to-Vault with zero-wipe, standard AES-256 .zip/.7z, Stealth Mode, iOS container relocation) and all 16/16 Red Team security patches."
+          NOTES="CipherOne $TAG — CipherKeys 2FA & Travel Mode Release (iOS Sideloadly .ipa + Android .apk + Windows .exe + Linux .deb/.AppImage). What's new in v1.7.0: (1) New 6th Module — CipherKeys (2FA TOTP/HOTP/Steam Authenticator) with bespoke cyberpunk logo, Argon2id (64 MiB Standard / 128 MiB Paranoid) + AEAD XChaCha20-Poly1305 vault encryption, and full Multi-UI support; (2) Travel Mode & Zero Lock-In Interoperability: mark essential travel accounts, filter live view, export physically stripped Travel-Only .ckeys vaults or Aegis-compatible encrypted JSON (scrypt + AES-256-GCM), import from Aegis (encrypted/plain), Google Authenticator (otpauth-migration://), 2FAS, and offline QR image scanning; (3) Built-in Pre-Trip Dry-Run Backup Verifier to test encrypted backups in isolated RAM before traveling; (4) Hardened 6/6 Security vs Aegis: Android Keystore hardware-backed AES-256-GCM device-pepper + passphrase dual-factor wrapping, android.permission.INTERNET explicitly removed and verified via aapt2, unconditional FLAG_SECURE on Android, OS-level screen-capture protection on Windows/macOS, and Tap-to-Reveal anti-shoulder-surfing; (5) Includes all v1.6.0 Multi-UI Architecture features across CipherVault, CipherPass, CipherKeys, CipherGenX, CipherSign, and CipherKit."
           ok=0
           for attempt in 1 2 3 4; do
             echo "::group::Publish attempt $attempt"

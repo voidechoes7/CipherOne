@@ -28,12 +28,14 @@ describe("uiLayoutPrefs", () => {
     expect(resolveUiLayout(loaded, "genx")).toBe("classic");
     expect(resolveUiLayout(loaded, "sign")).toBe("classic");
     expect(resolveUiLayout(loaded, "kit")).toBe("classic");
+    expect(resolveUiLayout(loaded, "keys")).toBe("classic");
   });
 
-  it("supports independent UI layouts for Hub and each of the 5 apps", () => {
+  it("supports independent UI layouts for Hub and each of the 6 apps", () => {
     let map = setHubUiLayout(DEFAULT_UI_LAYOUT_MAP, "neo-studio");
     map = setModuleUiLayout(map, "vault", "vault-pro");
     map = setModuleUiLayout(map, "pass", "vault-pro");
+    map = setModuleUiLayout(map, "keys", "touch-bento");
     map = setModuleUiLayout(map, "genx", "touch-bento");
     map = setModuleUiLayout(map, "sign", "classic");
     // kit remains "inherit"
@@ -41,6 +43,7 @@ describe("uiLayoutPrefs", () => {
     expect(resolveUiLayout(map, "hub")).toBe("neo-studio");
     expect(resolveUiLayout(map, "vault")).toBe("vault-pro");
     expect(resolveUiLayout(map, "pass")).toBe("vault-pro");
+    expect(resolveUiLayout(map, "keys")).toBe("touch-bento");
     expect(resolveUiLayout(map, "genx")).toBe("touch-bento");
     expect(resolveUiLayout(map, "sign")).toBe("classic");
     expect(resolveUiLayout(map, "kit")).toBe("neo-studio");
@@ -61,6 +64,7 @@ describe("uiLayoutPrefs", () => {
     expect(resolveUiLayout(applied, "hub")).toBe("touch-bento");
     expect(resolveUiLayout(applied, "vault")).toBe("touch-bento");
     expect(resolveUiLayout(applied, "pass")).toBe("touch-bento");
+    expect(resolveUiLayout(applied, "keys")).toBe("touch-bento");
     expect(resolveUiLayout(applied, "genx")).toBe("touch-bento");
     expect(resolveUiLayout(applied, "sign")).toBe("touch-bento");
     expect(resolveUiLayout(applied, "kit")).toBe("touch-bento");

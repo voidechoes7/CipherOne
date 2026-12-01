@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "ciphergen-core"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "argon2",
  "getrandom 0.2.17",
@@ -586,8 +586,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "cipherkeys-core"
+version = "1.7.0"
+dependencies = [
+ "aes-gcm",
+ "argon2",
+ "base32",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "chrono",
+ "hex",
+ "hkdf",
+ "hmac",
+ "rand_core",
+ "scrypt",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "cipherkit-core"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "hex",
@@ -600,11 +624,12 @@ dependencies = [
 
 [[package]]
 name = "cipherone"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
  "ciphergen-core",
+ "cipherkeys-core",
  "cipherkit-core",
  "cipherpass-core",
  "ciphersign-core",
@@ -633,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "cipherpass-core"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "aes",
  "argon2",
@@ -664,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "ciphersign-core"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -952,7 +977,7 @@ dependencies = [
 
 [[package]]
 name = "cvz-core"
-version = "1.6.0"
+version = "1.7.0"
 dependencies = [
  "aes-gcm",
  "aes-kw",

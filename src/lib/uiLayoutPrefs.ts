@@ -20,6 +20,7 @@ export interface UiLayoutMap {
   genx: ModuleUiLayoutChoice;
   sign: ModuleUiLayoutChoice;
   kit: ModuleUiLayoutChoice;
+  keys: ModuleUiLayoutChoice;
 }
 
 export interface UiLayoutOption {
@@ -81,6 +82,7 @@ export const UI_MODULE_LABELS: Record<CipherOneModule, string> = {
   genx: "CipherGenX",
   sign: "CipherSign",
   kit: "CipherKit",
+  keys: "CipherKeys",
 };
 
 const STORAGE_KEY = "cipherone_ui_layout_map_v1";
@@ -92,6 +94,7 @@ export const DEFAULT_UI_LAYOUT_MAP: UiLayoutMap = {
   genx: "inherit",
   sign: "inherit",
   kit: "inherit",
+  keys: "inherit",
 };
 
 export function isValidUiLayout(value: unknown): value is UiLayoutId {
@@ -123,6 +126,7 @@ export function loadUiLayoutMap(): UiLayoutMap {
         genx: isValidModuleUiChoice(parsed.genx) ? parsed.genx : "inherit",
         sign: isValidModuleUiChoice(parsed.sign) ? parsed.sign : "inherit",
         kit: isValidModuleUiChoice(parsed.kit) ? parsed.kit : "inherit",
+        keys: isValidModuleUiChoice(parsed.keys) ? parsed.keys : "inherit",
       };
     }
   } catch {
@@ -165,5 +169,6 @@ export function applyUiLayoutToAll(layout: UiLayoutId): UiLayoutMap {
     genx: "inherit",
     sign: "inherit",
     kit: "inherit",
+    keys: "inherit",
   };
 }

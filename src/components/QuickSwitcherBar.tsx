@@ -1,5 +1,5 @@
 import React from "react";
-import { FileSignature, HardDrive, KeyRound, Lock, Printer, Sparkles } from "lucide-react";
+import { FileSignature, HardDrive, KeyRound, Lock, Printer, ShieldCheck, Sparkles } from "lucide-react";
 import type { CipherOneModule } from "./MasterHub";
 import {
   getHubLogoOption,
@@ -14,6 +14,7 @@ interface QuickSwitcherBarProps {
   vaultUnlockedCount: number;
   passUnlocked: boolean;
   signUnlockedCount: number;
+  keysUnlocked: boolean;
   hubLogo: HubLogoId;
   hubTheme: HubThemeId;
   uiLayout?: UiLayoutId;
@@ -29,6 +30,7 @@ export const QuickSwitcherBar: React.FC<QuickSwitcherBarProps> = ({
   vaultUnlockedCount,
   passUnlocked,
   signUnlockedCount,
+  keysUnlocked,
   hubLogo,
   hubTheme,
   uiLayout = "classic",
@@ -38,7 +40,8 @@ export const QuickSwitcherBar: React.FC<QuickSwitcherBarProps> = ({
   onSwitchModule,
   onLockAll,
 }) => {
-  const anyUnlocked = vaultUnlockedCount > 0 || passUnlocked || signUnlockedCount > 0;
+  const anyUnlocked =
+    vaultUnlockedCount > 0 || passUnlocked || signUnlockedCount > 0 || keysUnlocked;
   const activeLogo = getHubLogoOption(hubLogo);
   const isTouch = uiLayout === "touch-bento";
   const isPro = uiLayout === "vault-pro";
@@ -68,6 +71,15 @@ export const QuickSwitcherBar: React.FC<QuickSwitcherBarProps> = ({
       activeClass: isPro
         ? "bg-blue-600 text-white border-blue-500 shadow-sm"
         : "bg-violet-500/20 text-violet-400 border-violet-400/45",
+    },
+    {
+      id: "keys",
+      label: "Keys",
+      icon: ShieldCheck,
+      unlocked: keysUnlocked,
+      activeClass: isPro
+        ? "bg-blue-600 text-white border-blue-500 shadow-sm"
+        : "bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/45",
     },
     {
       id: "genx",

@@ -46,12 +46,13 @@ import {
 } from "../lib/uiLayoutPrefs";
 import { UiLayoutPicker } from "./UiLayoutPicker";
 
-export type CipherOneModule = "vault" | "pass" | "genx" | "sign" | "kit";
+export type CipherOneModule = "vault" | "pass" | "keys" | "genx" | "sign" | "kit";
 
 interface MasterHubProps {
   vaultUnlockedCount: number;
   passUnlocked: boolean;
   signUnlockedCount: number;
+  keysUnlocked: boolean;
   lockingAll: boolean;
   hubLogo: HubLogoId;
   hubTheme: HubThemeId;
@@ -72,12 +73,13 @@ interface MasterHubProps {
   onLockAll: () => void;
 }
 
-const MODULE_LIST: CipherOneModule[] = ["vault", "pass", "genx", "sign", "kit"];
+const MODULE_LIST: CipherOneModule[] = ["vault", "pass", "keys", "genx", "sign", "kit"];
 
 export const MasterHub: React.FC<MasterHubProps> = ({
   vaultUnlockedCount,
   passUnlocked,
   signUnlockedCount,
+  keysUnlocked,
   lockingAll,
   hubLogo,
   hubTheme,
@@ -99,7 +101,8 @@ export const MasterHub: React.FC<MasterHubProps> = ({
 }) => {
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [appliedAllNotice, setAppliedAllNotice] = useState<string | null>(null);
-  const anyUnlocked = vaultUnlockedCount > 0 || passUnlocked || signUnlockedCount > 0;
+  const anyUnlocked =
+    vaultUnlockedCount > 0 || passUnlocked || signUnlockedCount > 0 || keysUnlocked;
   const activeLogo = getHubLogoOption(hubLogo);
   const activeTheme = getHubThemeOption(hubTheme);
   const activeUiStyle = getHubUiStyleOption(hubUiStyle);
@@ -119,7 +122,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
   const handleApplyAll = (layout: UiLayoutId) => {
     onApplyUiLayoutAll(layout);
     const opt = getUiLayoutOption(layout);
-    setAppliedAllNotice(`Interfaz "${opt.name}" aplicada al Hub y a las 5 apps.`);
+    setAppliedAllNotice(`Interfaz "${opt.name}" aplicada al Hub y a las 6 apps.`);
     setTimeout(() => setAppliedAllNotice(null), 3500);
   };
 
@@ -176,6 +179,24 @@ export const MasterHub: React.FC<MasterHubProps> = ({
       statusActive: passUnlocked,
       icon: KeyRound,
       chips: ["KDBX 4/4.1", "ML-KEM-1024", "TOTP 2FA", "Bitwarden", "iOS Files"],
+    },
+    {
+      id: "keys",
+      name: "CipherKeys",
+      edition: "2FA TOTP/HOTP · Modo Viaje",
+      shortDesc: "Autenticador 2FA Argon2id + XChaCha20, Modo Viaje y Aegis",
+      subtitle:
+        "Autenticador 2FA ultra seguro superior a Aegis: Argon2id 64/128 MiB + XChaCha20-Poly1305, exportación Solo Viaje, Aegis cifrado, QR offline y verificación Dry-Run.",
+      logo: "/keys-logo.png",
+      accentText: isLight ? "text-fuchsia-600" : "text-fuchsia-300",
+      accentGlow: isLight
+        ? "from-fuchsia-400/18 via-cyan-300/8 to-transparent"
+        : "from-fuchsia-500/22 via-cyan-500/10 to-transparent",
+      accentBg: isLight ? "bg-fuchsia-600 text-white" : "bg-fuchsia-500 text-white",
+      statusLabel: keysUnlocked ? "2FA abierto" : "Bloqueado",
+      statusActive: keysUnlocked,
+      icon: ShieldCheck,
+      chips: ["Argon2id", "XChaCha20", "Modo Viaje", "Aegis JSON", "Dry-Run"],
     },
     {
       id: "genx",
@@ -284,7 +305,7 @@ export const MasterHub: React.FC<MasterHubProps> = ({
                   Cipher<span className="hub-accent-text">One</span>
                 </h1>
                 <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
-                  v1.6.0
+                  v1.7.0
                 </span>
               </div>
               <p className="hub-muted text-xs">

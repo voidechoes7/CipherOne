@@ -142,6 +142,25 @@ const MODULE_SPECS: Record<CipherOneModule, ModuleSpec> = {
       { icon: WifiOff, label: "100% En RAM · Cero Logs" },
     ],
   },
+  keys: {
+    name: "CipherKeys",
+    tagline: "2FA TOTP/HOTP · Modo Viaje",
+    badge: "ARGON2ID · XCHACHA20-POLY1305",
+    description:
+      "Autenticador 2FA Zero-Knowledge superior a Aegis: Argon2id 64/128 MiB, XChaCha20-Poly1305, Modo Viaje con exportación filtrada, compatibilidad Aegis cifrado, Google Migration y verificador Dry-Run.",
+    logo: "/keys-logo.png",
+    glowStyle:
+      "radial-gradient(circle at 50% 30%, rgba(217, 70, 239, 0.28), transparent 62%)",
+    pillClass: "border-fuchsia-400/35 bg-fuchsia-500/15 text-fuchsia-300",
+    buttonGradient:
+      "from-cyan-500 via-sky-500 to-fuchsia-600 shadow-[0_10px_32px_rgba(217,70,239,0.35)]",
+    highlights: [
+      { icon: ShieldCheck, label: "Argon2id + XChaCha20" },
+      { icon: KeyRound, label: "TOTP · HOTP · Steam" },
+      { icon: QrCode, label: "Import Aegis & Google" },
+      { icon: WifiOff, label: "Cero INTERNET · FLAG_SECURE" },
+    ],
+  },
 };
 
 export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
@@ -302,7 +321,7 @@ export const ModuleSplashGate: React.FC<ModuleSplashGateProps> = ({
         </div>
 
         <div className="hub-muted text-center text-[11px]">
-          CipherOne v1.3.1 · Offline-First · Zero-Knowledge
+          CipherOne v1.7.0 · Offline-First · Zero-Knowledge
         </div>
       </div>
     </div>

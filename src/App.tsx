@@ -39,6 +39,7 @@ import { CipherPassApp } from "./modules/pass/CipherPassApp";
 import { CipherGenApp } from "./modules/genx/CipherGenApp";
 import { CipherSignApp } from "./modules/sign/CipherSignApp";
 import { CipherKitApp } from "./modules/kit/CipherKitApp";
+import { CipherKeysApp } from "./modules/keys/CipherKeysApp";
 
 type ActiveScreen = "hub" | CipherOneModule;
 
@@ -46,6 +47,7 @@ interface CipherOneSecurityStatus {
   vault_unlocked_count: number;
   pass_unlocked: boolean;
   sign_unlocked_count: number;
+  keys_unlocked: boolean;
 }
 
 function isTauriRuntime(): boolean {
@@ -55,6 +57,7 @@ function isTauriRuntime(): boolean {
 const MODULE_DISPLAY_NAME: Record<CipherOneModule, string> = {
   vault: "CipherVault",
   pass: "CipherPass",
+  keys: "CipherKeys",
   genx: "CipherGenX",
   sign: "CipherSign",
   kit: "CipherKit",
@@ -63,6 +66,7 @@ const MODULE_DISPLAY_NAME: Record<CipherOneModule, string> = {
 const EMPTY_MODULE_MAP = (): Record<CipherOneModule, boolean> => ({
   vault: false,
   pass: false,
+  keys: false,
   genx: false,
   sign: false,
   kit: false,
@@ -96,6 +100,7 @@ export const App: React.FC = () => {
   const [vaultUnlockedCount, setVaultUnlockedCount] = useState(0);
   const [passUnlocked, setPassUnlocked] = useState(false);
   const [signUnlockedCount, setSignUnlockedCount] = useState(0);
+  const [keysUnlocked, setKeysUnlocked] = useState(false);
   const [lockSignal, setLockSignal] = useState(0);
   const [lockingAll, setLockingAll] = useState(false);
 
@@ -103,7 +108,7 @@ export const App: React.FC = () => {
     void checkHubBiometrics().then(setBiometricCap);
   }, []);
 
-  // Re-lock independent biometric gates (and zeroize CipherSign RAM keys if gated) on background
+  // Re-lock independent biometric gates (and zeroize CipherSign/CipherKeys RAM keys if gated) on background
   useEffect(() => {
     const onVisChange = () => {
       if (document.hidden) {
@@ -111,6 +116,10 @@ export const App: React.FC = () => {
         if (biometricGates.sign && isTauriRuntime()) {
           void invoke("sign_lock_all").catch(() => undefined);
           setSignUnlockedCount(0);
+        }
+        if (biometricGates.keys && isTauriRuntime()) {
+          void invoke("keys_lock_vault").catch(() => undefined);
+          setKeysUnlocked(false);
         }
         setActiveScreen((current) => {
           if (current !== "hub" && current !== "genx" && biometricGates[current]) {
@@ -188,7 +197,10 @@ export const App: React.FC = () => {
    * from inside each module's Settings (never from an unauthenticated Hub icon).
    */
   const handleAuthenticatedGateToggle = useCallback(
-    async (mod: "vault" | "pass" | "sign" | "kit", nextEnabled: boolean): Promise<boolean> => {
+    async (
+      mod: "vault" | "pass" | "keys" | "sign" | "kit",
+      nextEnabled: boolean
+    ): Promise<boolean> => {
       const actionLabel = nextEnabled ? "activar" : "desactivar";
       const ok = await authenticateHubBiometric(
         `Confirma tu identidad para ${actionLabel} el bloqueo biométrico de ${MODULE_DISPLAY_NAME[mod]}`
@@ -219,11 +231,14 @@ export const App: React.FC = () => {
     saveShowIntro(show);
   }, []);
 
-  const handleLockSingleModule = useCallback((mod: "vault" | "pass" | "sign" | "kit") => {
-    setGateUnlocked((prev) => ({ ...prev, [mod]: false }));
-    setIntroSeen((prev) => ({ ...prev, [mod]: false }));
-    setPendingModule(mod);
-  }, []);
+  const handleLockSingleModule = useCallback(
+    (mod: "vault" | "pass" | "keys" | "sign" | "kit") => {
+      setGateUnlocked((prev) => ({ ...prev, [mod]: false }));
+      setIntroSeen((prev) => ({ ...prev, [mod]: false }));
+      setPendingModule(mod);
+    },
+    []
+  );
 
   const enterModuleDirectly = useCallback((mod: CipherOneModule) => {
     setPendingModule(null);
@@ -253,6 +268,7 @@ export const App: React.FC = () => {
       setVaultUnlockedCount(status.vault_unlocked_count);
       setPassUnlocked(status.pass_unlocked);
       setSignUnlockedCount(status.sign_unlocked_count);
+      setKeysUnlocked(status.keys_unlocked);
     } catch {
       // Ignore outside Tauri runtime
     }
@@ -271,6 +287,7 @@ export const App: React.FC = () => {
       setVaultUnlockedCount(0);
       setPassUnlocked(false);
       setSignUnlockedCount(0);
+      setKeysUnlocked(false);
       setGateUnlocked(EMPTY_MODULE_MAP());
       setIntroSeen(EMPTY_MODULE_MAP());
       setPendingModule(null);
@@ -305,6 +322,7 @@ export const App: React.FC = () => {
           vaultUnlockedCount={vaultUnlockedCount}
           passUnlocked={passUnlocked}
           signUnlockedCount={signUnlockedCount}
+          keysUnlocked={keysUnlocked}
           hubLogo={hubLogo}
           hubTheme={hubTheme}
           uiLayout={activeUiLayout}
@@ -341,6 +359,7 @@ export const App: React.FC = () => {
             vaultUnlockedCount={vaultUnlockedCount}
             passUnlocked={passUnlocked}
             signUnlockedCount={signUnlockedCount}
+            keysUnlocked={keysUnlocked}
             lockingAll={lockingAll}
             hubLogo={hubLogo}
             hubTheme={hubTheme}
@@ -393,6 +412,24 @@ export const App: React.FC = () => {
               uiLayoutChoice={uiLayoutMap.pass}
               hubUiLayout={uiLayoutMap.hub}
               onChangeUiLayout={(choice) => handleChangeModuleUiLayout("pass", choice)}
+            />
+          </div>
+        )}
+
+        {mountedModules.keys && (
+          <div className={showingModule && activeScreen === "keys" ? "h-full w-full" : "hidden"}>
+            <CipherKeysApp
+              isActive={showingModule && activeScreen === "keys"}
+              lockSignal={lockSignal}
+              appVersion="1.7.0"
+              onUnlockedChange={setKeysUnlocked}
+              biometricGateEnabled={biometricGates.keys}
+              biometricLabel={biometricCap.label}
+              onToggleBiometricGate={(next) => handleAuthenticatedGateToggle("keys", next)}
+              uiLayout={resolveUiLayout(uiLayoutMap, "keys")}
+              uiLayoutChoice={uiLayoutMap.keys}
+              hubUiLayout={uiLayoutMap.hub}
+              onChangeUiLayout={(choice) => handleChangeModuleUiLayout("keys", choice)}
             />
           </div>
         )}

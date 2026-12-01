@@ -5,13 +5,14 @@ members = [
     "crates/ciphergen-core",
     "crates/ciphersign-core",
     "crates/cipherkit-core",
+    "crates/cipherkeys-core",
     "crates/tauri-plugin-ios-folder",
     "src-tauri",
 ]
 resolver = "2"
 
 [workspace.package]
-version = "1.6.0"
+version = "1.7.0"
 edition = "2021"
 license = "LicenseRef-Proprietary"
 license-file = "LICENSE"
