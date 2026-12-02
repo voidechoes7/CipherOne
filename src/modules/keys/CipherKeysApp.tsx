@@ -38,6 +38,7 @@ import {
   clearSecretClipboard,
   copySecretClipboard,
   decodeQrFromImageFile,
+  fileToBase64,
   formatOtpCodeDisplay,
   getAndroidHardwarePepper,
   isAndroidKeystoreAvailable,
@@ -47,7 +48,7 @@ import {
   keysDeleteEntry,
   keysExportAegisEncrypted,
   keysExportCkeys,
-  keysImportFile,
+  keysImportBytes,
   keysImportUriText,
   keysIncrementHotp,
   keysListCodes,
@@ -60,9 +61,11 @@ import {
   keysUnlockVault,
   keysUpsertEntry,
   keysVaultStatus,
+  keysVerifyBackupBytes,
   keysVerifyBackupFile,
   pickBackupOrVaultFile,
   pickSaveBackupPath,
+  saveBackupToAndroidSaf,
   type BackupVerificationReport,
   type KdfProfile,
   type KeysVaultStatus,
@@ -246,6 +249,7 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
   const [importMarkTravel, setImportMarkTravel] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [verifyPath, setVerifyPath] = useState("");
+  const [verifyFileBytesB64, setVerifyFileBytesB64] = useState<string | null>(null);
   const [verifyPass, setVerifyPass] = useState("");
   const [verifyReport, setVerifyReport] = useState<BackupVerificationReport | null>(null);
 
@@ -255,6 +259,8 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
   const [rotateProfile, setRotateProfile] = useState<KdfProfile>("standard");
 
   const qrFileInputRef = useRef<HTMLInputElement | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
+  const verifyFileInputRef = useRef<HTMLInputElement | null>(null);
   const clipTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hwKeystoreAvailable = useMemo(() => isAndroidKeystoreAvailable(), []);
 
@@ -637,8 +643,12 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
       setExportPass("");
       setExportConfirm("");
       setVerifyPath(res.path);
+      setVerifyFileBytesB64(null);
+      const openedSaf = saveBackupToAndroidSaf(res.file_name, res.encrypted_content);
       flashNotice(
-        `Backup cifrado (${res.entry_count} cuentas${res.travel_only ? " · SOLO VIAJE" : ""}) guardado en: ${res.path}`
+        openedSaf
+          ? `Backup cifrado listo (${res.entry_count} cuentas${res.travel_only ? " · SOLO VIAJE" : ""}). Elige dónde guardarlo en tu Android.`
+          : `Backup cifrado (${res.entry_count} cuentas${res.travel_only ? " · SOLO VIAJE" : ""}) guardado en: ${res.path}`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -647,15 +657,22 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
     }
   };
 
-  const handleImportFileFlow = async () => {
+  const handleImportFileFlow = () => {
     setError(null);
+    importFileInputRef.current?.click();
+  };
+
+  const handleImportFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    setBusy(true);
     try {
-      const picked = await pickBackupOrVaultFile(!standalone);
-      if (!picked) return;
-      setBusy(true);
+      const bytesB64 = await fileToBase64(file);
       const pepper = getAndroidHardwarePepper();
-      const res = await keysImportFile({
-        path: picked,
+      const res = await keysImportBytes({
+        bytesB64,
         passphrase: importPass.trim() ? importPass : null,
         devicePepperB64: pepper,
         markTravel: importMarkTravel,
@@ -674,11 +691,25 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
     }
   };
 
+  const handleVerifyFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    try {
+      const bytesB64 = await fileToBase64(file);
+      setVerifyFileBytesB64(bytesB64);
+      setVerifyPath(file.name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleVerifyBackup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setVerifyReport(null);
-    if (!verifyPath.trim()) {
+    if (!verifyFileBytesB64 && !verifyPath.trim()) {
       setError("Selecciona primero un archivo de backup (.ckeys o Aegis .json).");
       return;
     }
@@ -689,11 +720,17 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
     setBusy(true);
     try {
       const pepper = getAndroidHardwarePepper();
-      const rep = await keysVerifyBackupFile({
-        path: verifyPath,
-        passphrase: verifyPass,
-        devicePepperB64: pepper,
-      });
+      const rep = verifyFileBytesB64
+        ? await keysVerifyBackupBytes({
+            bytesB64: verifyFileBytesB64,
+            passphrase: verifyPass,
+            devicePepperB64: pepper,
+          })
+        : await keysVerifyBackupFile({
+            path: verifyPath,
+            passphrase: verifyPass,
+            devicePepperB64: pepper,
+          });
       setVerifyReport(rep);
       setVerifyPass("");
     } catch (err) {
@@ -1031,20 +1068,27 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
 
               {verifyOpen && (
                 <form onSubmit={(e) => void handleVerifyBackup(e)} className="mt-3 space-y-2.5 rounded-xl border border-cyan-500/25 bg-slate-950/70 p-3">
+                  <input
+                    ref={verifyFileInputRef}
+                    type="file"
+                    accept=".json,.ckeys,*/*"
+                    className="hidden"
+                    onChange={(e) => void handleVerifyFileSelected(e)}
+                  />
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={verifyPath}
-                      onChange={(e) => setVerifyPath(e.target.value)}
-                      placeholder="Ruta de backup .ckeys o Aegis .json"
+                      onChange={(e) => {
+                        setVerifyPath(e.target.value);
+                        setVerifyFileBytesB64(null);
+                      }}
+                      placeholder="Archivo .ckeys o Aegis .json"
                       className="h-9 flex-1 rounded-lg border border-white/15 bg-slate-900 px-2.5 text-xs text-white outline-none"
                     />
                     <button
                       type="button"
-                      onClick={async () => {
-                        const p = await pickBackupOrVaultFile(!standalone);
-                        if (p) setVerifyPath(p);
-                      }}
+                      onClick={() => verifyFileInputRef.current?.click()}
                       className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-200"
                     >
                       Elegir
@@ -1097,13 +1141,27 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
       className="flex h-full w-full flex-col overflow-hidden bg-[#060913] text-slate-100"
       data-keys-layout={uiLayout}
     >
-      {/* Hidden input for 100% offline QR image decoding */}
+      {/* Hidden file inputs for 100% offline Android SAF / iOS / Desktop file reading */}
       <input
         ref={qrFileInputRef}
         type="file"
         accept="image/*"
         className="hidden"
         onChange={(e) => void handleQrImageSelected(e)}
+      />
+      <input
+        ref={importFileInputRef}
+        type="file"
+        accept=".json,.ckeys,.2fas,.txt,application/json,application/octet-stream,*/*"
+        className="hidden"
+        onChange={(e) => void handleImportFileSelected(e)}
+      />
+      <input
+        ref={verifyFileInputRef}
+        type="file"
+        accept=".json,.ckeys,application/json,application/octet-stream,*/*"
+        className="hidden"
+        onChange={(e) => void handleVerifyFileSelected(e)}
       />
 
       {/* Top Header Bar */}
@@ -1736,16 +1794,16 @@ export const CipherKeysApp: React.FC<CipherKeysAppProps> = ({
                     <input
                       type="text"
                       value={verifyPath}
-                      onChange={(e) => setVerifyPath(e.target.value)}
+                      onChange={(e) => {
+                        setVerifyPath(e.target.value);
+                        setVerifyFileBytesB64(null);
+                      }}
                       placeholder="Archivo .ckeys o Aegis .json"
                       className="h-10 flex-1 rounded-xl border border-white/15 bg-slate-950/80 px-3 text-xs text-white outline-none"
                     />
                     <button
                       type="button"
-                      onClick={async () => {
-                        const p = await pickBackupOrVaultFile(!standalone);
-                        if (p) setVerifyPath(p);
-                      }}
+                      onClick={() => verifyFileInputRef.current?.click()}
                       className="h-10 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 text-xs font-bold text-emerald-200"
                     >
                       Elegir

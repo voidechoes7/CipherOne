@@ -33,6 +33,24 @@ class MainActivity : TauriActivity() {
   private var appWebView: WebView? = null
   @Volatile
   private var pendingFileName: String = "CipherPass_Vault.kdbx"
+  @Volatile
+  private var pendingExportContent: String? = null
+
+  private val createBackupLauncher = registerForActivityResult(
+    ActivityResultContracts.CreateDocument("application/json")
+  ) { uri: Uri? ->
+    val content = pendingExportContent
+    pendingExportContent = null
+    if (uri == null || content == null) return@registerForActivityResult
+    try {
+      contentResolver.openOutputStream(uri)?.use { out ->
+        out.write(content.toByteArray(Charsets.UTF_8))
+        out.flush()
+      }
+    } catch (_: Exception) {
+      // Handled gracefully; local encrypted copy is already saved inside app exports.
+    }
+  }
 
   private fun isTrustedWebViewOrigin(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
@@ -390,6 +408,30 @@ class MainActivity : TauriActivity() {
         b64
       } catch (_: Exception) {
         ""
+      }
+    }
+
+    @JavascriptInterface
+    fun saveEncryptedBackup(fileName: String, content: String): Boolean {
+      return try {
+        val cleanName = fileName
+          .trim()
+          .replace("/", "_")
+          .replace("\\", "_")
+          .take(120)
+          .ifEmpty { "CipherKeys_Backup.ckeys" }
+        pendingExportContent = content
+        runOnUiThread {
+          if (!isTrustedWebViewOrigin(appWebView?.url)) {
+            pendingExportContent = null
+            return@runOnUiThread
+          }
+          createBackupLauncher.launch(cleanName)
+        }
+        true
+      } catch (_: Exception) {
+        pendingExportContent = null
+        false
       }
     }
   }

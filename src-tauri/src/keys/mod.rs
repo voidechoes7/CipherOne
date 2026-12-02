@@ -274,9 +274,12 @@ pub struct ImportSummary {
 #[derive(Debug, Clone, Serialize)]
 pub struct ExportSummary {
     pub path: String,
+    pub file_name: String,
     pub entry_count: usize,
     pub travel_only: bool,
     pub format: String,
+    /// Pure ciphertext JSON envelope (never plaintext) so Android/iOS can save via native SAF/share without storage permissions.
+    pub encrypted_content: String,
 }
 
 #[tauri::command]
@@ -920,86 +923,103 @@ pub fn keys_import_uri_text(
     })
 }
 
+type ImportedAccountTuple = (ParsedOtpAccount, String, String, bool, bool);
+
+fn parse_import_raw_bytes(
+    raw: &[u8],
+    passphrase: Option<&str>,
+    device_pepper: Option<&[u8]>,
+    default_travel: bool,
+) -> Result<(Vec<ImportedAccountTuple>, String), String> {
+    if is_ckeys_vault(raw) {
+        let env: EncryptedVaultFile =
+            serde_json::from_slice(raw).map_err(|_| "Malformed .ckeys file".to_string())?;
+        let pass = passphrase
+            .filter(|s| !s.is_empty())
+            .ok_or("Passphrase required to decrypt .ckeys backup".to_string())?;
+        let (dec, _) = decrypt_vault(&env, pass, device_pepper).map_err(|e| e.to_string())?;
+        let list = dec
+            .entries
+            .iter()
+            .map(|e| {
+                (
+                    ParsedOtpAccount {
+                        issuer: e.issuer.clone(),
+                        account: e.account.clone(),
+                        secret: e.secret.clone(),
+                        otp_type: e.otp_type,
+                        algorithm: e.algorithm,
+                        digits: e.digits,
+                        period: e.period,
+                        counter: e.counter,
+                    },
+                    e.group.clone(),
+                    e.note.clone(),
+                    e.favorite,
+                    e.travel || default_travel,
+                )
+            })
+            .collect();
+        Ok((list, "CipherKeys Encrypted Vault (.ckeys)".to_string()))
+    } else if is_aegis_json(raw) {
+        let accounts = import_aegis_json(raw, passphrase).map_err(|e| e.to_string())?;
+        let list = accounts
+            .into_iter()
+            .map(|(acc, group, note, fav)| {
+                let is_tr = default_travel || group.eq_ignore_ascii_case("Travel");
+                (acc, group, note, fav, is_tr)
+            })
+            .collect();
+        Ok((list, "Aegis Vault JSON".to_string()))
+    } else if let Ok(twofas) = import_twofas_json(raw) {
+        let list = twofas
+            .into_iter()
+            .map(|(acc, group, note, fav)| (acc, group, note, fav, default_travel))
+            .collect();
+        Ok((list, "2FAS Backup JSON".to_string()))
+    } else {
+        let text = String::from_utf8_lossy(raw);
+        let accounts = parse_otp_text_batch(&text).map_err(|e| e.to_string())?;
+        let list = accounts
+            .into_iter()
+            .map(|a| (a, String::new(), String::new(), false, default_travel))
+            .collect();
+        Ok((list, "otpauth:// Text Backup".to_string()))
+    }
+}
+
 #[tauri::command]
-pub fn keys_import_file(
-    app: AppHandle,
+pub async fn keys_import_bytes(
     state: State<'_, KeysSharedState>,
-    path: String,
+    bytes_b64: String,
     passphrase: Option<String>,
     device_pepper_b64: Option<String>,
     mark_travel: Option<bool>,
 ) -> Result<ImportSummary, String> {
-    let target = resolve_io_path(&app, &path)?;
-    let _guard = StagedFileGuard::for_path(&target);
-    path_guard::reject_symlink(&target)?;
-
-    let meta = fs::metadata(&target).map_err(|_| "Import file not found".to_string())?;
-    if meta.len() > MAX_IMPORT_FILE_BYTES {
+    if bytes_b64.len() as u64 > (MAX_IMPORT_FILE_BYTES * 4) / 3 + 16 {
         return Err("Import file exceeds 16 MiB safety limit".to_string());
     }
-    let raw = Zeroizing::new(fs::read(&target).map_err(|e| format!("Failed to read file: {e}"))?);
+    let pepper = decode_device_pepper(device_pepper_b64)?;
     let default_travel = mark_travel.unwrap_or(false);
 
-    let (incoming, source_format): (Vec<(ParsedOtpAccount, String, String, bool, bool)>, String) =
-        if is_ckeys_vault(&raw) {
-            let env: EncryptedVaultFile =
-                serde_json::from_slice(&raw).map_err(|_| "Malformed .ckeys file".to_string())?;
-            let pass = passphrase
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .ok_or("Passphrase required to decrypt .ckeys backup".to_string())?;
-            let pepper = decode_device_pepper(device_pepper_b64)?;
-            let (dec, _) = decrypt_vault(&env, pass, pepper.as_ref().map(|v| v.as_slice()))
-                .map_err(|e| e.to_string())?;
-            let list = dec
-                .entries
-                .iter()
-                .map(|e| {
-                    (
-                        ParsedOtpAccount {
-                            issuer: e.issuer.clone(),
-                            account: e.account.clone(),
-                            secret: e.secret.clone(),
-                            otp_type: e.otp_type,
-                            algorithm: e.algorithm,
-                            digits: e.digits,
-                            period: e.period,
-                            counter: e.counter,
-                        },
-                        e.group.clone(),
-                        e.note.clone(),
-                        e.favorite,
-                        e.travel || default_travel,
-                    )
-                })
-                .collect();
-            (list, "CipherKeys Encrypted Vault (.ckeys)".to_string())
-        } else if is_aegis_json(&raw) {
-            let accounts =
-                import_aegis_json(&raw, passphrase.as_deref()).map_err(|e| e.to_string())?;
-            let list = accounts
-                .into_iter()
-                .map(|(acc, group, note, fav)| {
-                    let is_tr = default_travel || group.eq_ignore_ascii_case("Travel");
-                    (acc, group, note, fav, is_tr)
-                })
-                .collect();
-            (list, "Aegis Vault JSON".to_string())
-        } else if let Ok(twofas) = import_twofas_json(&raw) {
-            let list = twofas
-                .into_iter()
-                .map(|(acc, group, note, fav)| (acc, group, note, fav, default_travel))
-                .collect();
-            (list, "2FAS Backup JSON".to_string())
-        } else {
-            let text = String::from_utf8_lossy(&raw);
-            let accounts = parse_otp_text_batch(&text).map_err(|e| e.to_string())?;
-            let list = accounts
-                .into_iter()
-                .map(|a| (a, String::new(), String::new(), false, default_travel))
-                .collect();
-            (list, "otpauth:// Text Backup".to_string())
-        };
+    let (incoming, source_format) = tauri::async_runtime::spawn_blocking(move || {
+        let raw = Zeroizing::new(
+            base64::engine::general_purpose::STANDARD
+                .decode(bytes_b64.trim())
+                .map_err(|_| "Invalid base64 import payload".to_string())?,
+        );
+        if raw.len() as u64 > MAX_IMPORT_FILE_BYTES {
+            return Err("Import file exceeds 16 MiB safety limit".to_string());
+        }
+        parse_import_raw_bytes(
+            &raw,
+            passphrase.as_deref(),
+            pepper.as_ref().map(|v| v.as_slice()),
+            default_travel,
+        )
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))??;
 
     let mut g = state
         .session
@@ -1020,7 +1040,74 @@ pub fn keys_import_file(
 }
 
 #[tauri::command]
-pub fn keys_export_ckeys(
+pub async fn keys_import_file(
+    app: AppHandle,
+    state: State<'_, KeysSharedState>,
+    path: String,
+    passphrase: Option<String>,
+    device_pepper_b64: Option<String>,
+    mark_travel: Option<bool>,
+) -> Result<ImportSummary, String> {
+    let target = resolve_io_path(&app, &path)?;
+    let pepper = decode_device_pepper(device_pepper_b64)?;
+    let default_travel = mark_travel.unwrap_or(false);
+
+    let (incoming, source_format) = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = StagedFileGuard::for_path(&target);
+        path_guard::reject_symlink(&target)?;
+
+        let meta = fs::metadata(&target).map_err(|_| "Import file not found".to_string())?;
+        if meta.len() > MAX_IMPORT_FILE_BYTES {
+            return Err("Import file exceeds 16 MiB safety limit".to_string());
+        }
+        let raw =
+            Zeroizing::new(fs::read(&target).map_err(|e| format!("Failed to read file: {e}"))?);
+        parse_import_raw_bytes(
+            &raw,
+            passphrase.as_deref(),
+            pepper.as_ref().map(|v| v.as_slice()),
+            default_travel,
+        )
+    })
+    .await
+    .map_err(|e| format!("Import task failed: {e}"))??;
+
+    let mut g = state
+        .session
+        .lock()
+        .map_err(|_| "State lock poisoned".to_string())?;
+    let sess = g.as_mut().ok_or("CipherKeys vault is locked".to_string())?;
+    let (imported, skipped) = merge_accounts(&mut sess.payload, incoming);
+    if imported > 0 {
+        persist_session(sess)?;
+    }
+    state.touch();
+
+    Ok(ImportSummary {
+        imported,
+        skipped,
+        source_format,
+    })
+}
+
+fn write_export_with_fallback(
+    app: &AppHandle,
+    preferred: &Path,
+    default_name: &str,
+    bytes: &[u8],
+) -> Result<PathBuf, String> {
+    match write_atomic(preferred, bytes) {
+        Ok(()) => Ok(preferred.to_path_buf()),
+        Err(_) => {
+            let fallback = default_vault_dir(app).join("exports").join(default_name);
+            write_atomic(&fallback, bytes)?;
+            Ok(fallback)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn keys_export_ckeys(
     app: AppHandle,
     state: State<'_, KeysSharedState>,
     dest_path: Option<String>,
@@ -1028,16 +1115,17 @@ pub fn keys_export_ckeys(
     profile: Option<KdfProfile>,
     travel_only: bool,
 ) -> Result<ExportSummary, String> {
-    let g = state
-        .session
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    let sess = g.as_ref().ok_or("CipherKeys vault is locked".to_string())?;
-
-    let payload = if travel_only {
-        sess.payload.travel_only_clone(None)
-    } else {
-        sess.payload.clone()
+    let payload = {
+        let g = state
+            .session
+            .lock()
+            .map_err(|_| "State lock poisoned".to_string())?;
+        let sess = g.as_ref().ok_or("CipherKeys vault is locked".to_string())?;
+        if travel_only {
+            sess.payload.travel_only_clone(None)
+        } else {
+            sess.payload.clone()
+        }
     };
     if payload.entries.is_empty() {
         return Err(if travel_only {
@@ -1053,55 +1141,72 @@ pub fn keys_export_ckeys(
     } else {
         format!("CipherKeys_Backup_{stamp}.ckeys")
     };
-    let target = match dest_path {
+    let preferred = match dest_path {
         Some(p) if !p.trim().is_empty() => resolve_io_path(&app, &p)?,
-        _ => default_export_dir(&app).join(default_name),
+        _ => default_export_dir(&app).join(&default_name),
     };
+    let entry_count = payload.entries.len();
+    let app_clone = app.clone();
+    let name_clone = default_name.clone();
 
-    // Portable encrypted backups NEVER bind to a single device keystore so they can be restored anywhere.
-    let env = encrypt_vault(
-        &payload,
-        &export_passphrase,
-        profile.unwrap_or(KdfProfile::Standard),
-        None,
-    )
-    .map_err(|e| e.to_string())?;
-    let bytes =
-        serde_json::to_vec_pretty(&env).map_err(|_| "Failed to serialize backup".to_string())?;
-    write_atomic(&target, &bytes)?;
+    let (saved_path, encrypted_content) = tauri::async_runtime::spawn_blocking(move || {
+        // Portable encrypted backups NEVER bind to a single device keystore so they can be restored anywhere.
+        let env = encrypt_vault(
+            &payload,
+            &export_passphrase,
+            profile.unwrap_or(KdfProfile::Standard),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+        let encrypted_content = serde_json::to_string_pretty(&env)
+            .map_err(|_| "Failed to serialize backup".to_string())?;
+        let saved = write_export_with_fallback(
+            &app_clone,
+            &preferred,
+            &name_clone,
+            encrypted_content.as_bytes(),
+        )?;
+        Ok::<_, String>((saved, encrypted_content))
+    })
+    .await
+    .map_err(|e| format!("Export task failed: {e}"))??;
+
     state.touch();
 
     Ok(ExportSummary {
-        path: target.to_string_lossy().into_owned(),
-        entry_count: payload.entries.len(),
+        path: saved_path.to_string_lossy().into_owned(),
+        file_name: default_name,
+        entry_count,
         travel_only,
         format: "CipherKeys Encrypted (.ckeys · Argon2id + XChaCha20-Poly1305)".to_string(),
+        encrypted_content,
     })
 }
 
 #[tauri::command]
-pub fn keys_export_aegis_encrypted(
+pub async fn keys_export_aegis_encrypted(
     app: AppHandle,
     state: State<'_, KeysSharedState>,
     dest_path: Option<String>,
     export_passphrase: String,
     travel_only: bool,
 ) -> Result<ExportSummary, String> {
-    let g = state
-        .session
-        .lock()
-        .map_err(|_| "State lock poisoned".to_string())?;
-    let sess = g.as_ref().ok_or("CipherKeys vault is locked".to_string())?;
-
-    let entries: Vec<OtpEntry> = if travel_only {
-        sess.payload
-            .entries
-            .iter()
-            .filter(|e| e.travel)
-            .cloned()
-            .collect()
-    } else {
-        sess.payload.entries.clone()
+    let entries: Vec<OtpEntry> = {
+        let g = state
+            .session
+            .lock()
+            .map_err(|_| "State lock poisoned".to_string())?;
+        let sess = g.as_ref().ok_or("CipherKeys vault is locked".to_string())?;
+        if travel_only {
+            sess.payload
+                .entries
+                .iter()
+                .filter(|e| e.travel)
+                .cloned()
+                .collect()
+        } else {
+            sess.payload.entries.clone()
+        }
     };
 
     if entries.is_empty() {
@@ -1118,41 +1223,84 @@ pub fn keys_export_aegis_encrypted(
     } else {
         format!("CipherKeys_AegisCompat_{stamp}.json")
     };
-    let target = match dest_path {
+    let preferred = match dest_path {
         Some(p) if !p.trim().is_empty() => resolve_io_path(&app, &p)?,
-        _ => default_export_dir(&app).join(default_name),
+        _ => default_export_dir(&app).join(&default_name),
     };
+    let entry_count = entries.len();
+    let app_clone = app.clone();
+    let name_clone = default_name.clone();
 
-    let bytes =
-        export_aegis_encrypted_json(&entries, &export_passphrase).map_err(|e| e.to_string())?;
-    write_atomic(&target, &bytes)?;
+    let (saved_path, encrypted_content) = tauri::async_runtime::spawn_blocking(move || {
+        let bytes =
+            export_aegis_encrypted_json(&entries, &export_passphrase).map_err(|e| e.to_string())?;
+        let encrypted_content = String::from_utf8_lossy(&bytes).into_owned();
+        let saved = write_export_with_fallback(&app_clone, &preferred, &name_clone, &bytes)?;
+        Ok::<_, String>((saved, encrypted_content))
+    })
+    .await
+    .map_err(|e| format!("Aegis export task failed: {e}"))??;
+
     state.touch();
 
     Ok(ExportSummary {
-        path: target.to_string_lossy().into_owned(),
-        entry_count: entries.len(),
+        path: saved_path.to_string_lossy().into_owned(),
+        file_name: default_name,
+        entry_count,
         travel_only,
         format: "Aegis-Compatible Encrypted JSON (scrypt + AES-256-GCM)".to_string(),
+        encrypted_content,
     })
 }
 
 #[tauri::command]
-pub fn keys_verify_backup_file(
+pub async fn keys_verify_backup_bytes(
+    bytes_b64: String,
+    passphrase: String,
+    device_pepper_b64: Option<String>,
+) -> Result<BackupVerificationReport, String> {
+    if bytes_b64.len() as u64 > (MAX_IMPORT_FILE_BYTES * 4) / 3 + 16 {
+        return Err("Backup file exceeds 16 MiB safety limit".to_string());
+    }
+    let pepper = decode_device_pepper(device_pepper_b64)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw = Zeroizing::new(
+            base64::engine::general_purpose::STANDARD
+                .decode(bytes_b64.trim())
+                .map_err(|_| "Invalid base64 backup payload".to_string())?,
+        );
+        if raw.len() as u64 > MAX_IMPORT_FILE_BYTES {
+            return Err("Backup file exceeds 16 MiB safety limit".to_string());
+        }
+        verify_backup_bytes(&raw, &passphrase, pepper.as_ref().map(|v| v.as_slice()))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Backup verification task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn keys_verify_backup_file(
     app: AppHandle,
     path: String,
     passphrase: String,
     device_pepper_b64: Option<String>,
 ) -> Result<BackupVerificationReport, String> {
     let target = resolve_io_path(&app, &path)?;
-    let _guard = StagedFileGuard::for_path(&target);
-    path_guard::reject_symlink(&target)?;
-
-    let meta = fs::metadata(&target).map_err(|_| "Backup file not found".to_string())?;
-    if meta.len() > MAX_IMPORT_FILE_BYTES {
-        return Err("Backup file exceeds 16 MiB safety limit".to_string());
-    }
-    let raw = Zeroizing::new(fs::read(&target).map_err(|e| format!("Failed to read backup: {e}"))?);
     let pepper = decode_device_pepper(device_pepper_b64)?;
-    verify_backup_bytes(&raw, &passphrase, pepper.as_ref().map(|v| v.as_slice()))
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = StagedFileGuard::for_path(&target);
+        path_guard::reject_symlink(&target)?;
+
+        let meta = fs::metadata(&target).map_err(|_| "Backup file not found".to_string())?;
+        if meta.len() > MAX_IMPORT_FILE_BYTES {
+            return Err("Backup file exceeds 16 MiB safety limit".to_string());
+        }
+        let raw =
+            Zeroizing::new(fs::read(&target).map_err(|e| format!("Failed to read backup: {e}"))?);
+        verify_backup_bytes(&raw, &passphrase, pepper.as_ref().map(|v| v.as_slice()))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Backup verification task failed: {e}"))?
 }

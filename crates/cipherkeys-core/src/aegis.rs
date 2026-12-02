@@ -77,15 +77,15 @@ struct AegisDbEntry {
     #[serde(default)]
     uuid: Option<String>,
     #[serde(default)]
-    name: String,
+    name: Option<String>,
     #[serde(default)]
-    issuer: String,
+    issuer: Option<String>,
     #[serde(default)]
-    note: String,
+    note: Option<String>,
     #[serde(default)]
-    favorite: bool,
+    favorite: Option<bool>,
     #[serde(default)]
-    groups: Vec<String>,
+    groups: Option<Vec<String>>,
     info: AegisEntryInfo,
 }
 
@@ -93,6 +93,10 @@ struct AegisDbEntry {
 struct AegisDatabase {
     version: u32,
     entries: Vec<AegisDbEntry>,
+}
+
+fn strip_utf8_bom(raw: &[u8]) -> &[u8] {
+    raw.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(raw)
 }
 
 fn power_of_two_log(n: u32) -> Result<u8> {
@@ -133,16 +137,25 @@ fn aegis_db_to_accounts(
         };
         let period = e.info.period.unwrap_or(30).max(1);
         let counter = e.info.counter.unwrap_or(0);
-        let issuer = if e.issuer.trim().is_empty() {
-            e.name.trim().to_string()
+        let name_str = e.name.unwrap_or_default();
+        let issuer_str = e.issuer.unwrap_or_default();
+        let note_str = e.note.unwrap_or_default();
+        let favorite = e.favorite.unwrap_or(false);
+        let issuer = if issuer_str.trim().is_empty() {
+            name_str.trim().to_string()
         } else {
-            e.issuer.trim().to_string()
+            issuer_str.trim().to_string()
         };
-        let group = e.groups.first().cloned().unwrap_or_default();
+        let group = e
+            .groups
+            .unwrap_or_default()
+            .first()
+            .cloned()
+            .unwrap_or_default();
         out.push((
             ParsedOtpAccount {
                 issuer,
-                account: e.name.trim().to_string(),
+                account: name_str.trim().to_string(),
                 secret,
                 otp_type,
                 algorithm,
@@ -151,8 +164,8 @@ fn aegis_db_to_accounts(
                 counter,
             },
             group,
-            e.note,
-            e.favorite,
+            note_str,
+            favorite,
         ));
     }
     if out.is_empty() {
@@ -165,6 +178,7 @@ fn aegis_db_to_accounts(
 
 /// Checks if raw JSON bytes look like an Aegis vault (plain or encrypted).
 pub fn is_aegis_json(raw: &[u8]) -> bool {
+    let raw = strip_utf8_bom(raw);
     if let Ok(v) = serde_json::from_slice::<serde_json::Value>(raw) {
         v.get("header").is_some() && v.get("db").is_some() && v.get("version").is_some()
     } else {
@@ -177,6 +191,7 @@ pub fn import_aegis_json(
     raw: &[u8],
     passphrase: Option<&str>,
 ) -> Result<Vec<(ParsedOtpAccount, String, String, bool)>> {
+    let raw = strip_utf8_bom(raw);
     let outer: AegisOuterFile = serde_json::from_slice(raw)
         .map_err(|_| CipherKeysError::InvalidImportFormat("malformed Aegis JSON"))?;
 
@@ -188,12 +203,15 @@ pub fn import_aegis_json(
     }
 
     // Encrypted Aegis JSON has `db` as a Base64 string
-    let db_b64 = outer
+    let db_b64: String = outer
         .db
         .as_str()
         .ok_or(CipherKeysError::InvalidImportFormat(
             "invalid Aegis db field",
-        ))?;
+        ))?
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     let password = passphrase.ok_or(CipherKeysError::AuthenticationFailed)?;
     let slots = outer
         .header
@@ -326,11 +344,11 @@ pub fn export_aegis_encrypted_json(entries: &[OtpEntry], passphrase: &str) -> Re
             AegisDbEntry {
                 entry_type,
                 uuid: Some(e.id.clone()),
-                name: e.account.clone(),
-                issuer: e.issuer.clone(),
-                note: e.note.clone(),
-                favorite: e.favorite,
-                groups,
+                name: Some(e.account.clone()),
+                issuer: Some(e.issuer.clone()),
+                note: Some(e.note.clone()),
+                favorite: Some(e.favorite),
+                groups: Some(groups),
                 info: AegisEntryInfo {
                     secret: e.secret.as_str().to_string(),
                     algo,

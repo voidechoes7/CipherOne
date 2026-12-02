@@ -421,7 +421,7 @@ export const App: React.FC = () => {
             <CipherKeysApp
               isActive={showingModule && activeScreen === "keys"}
               lockSignal={lockSignal}
-              appVersion="1.7.1"
+              appVersion="1.7.2"
               onUnlockedChange={setKeysUnlocked}
               biometricGateEnabled={biometricGates.keys}
               biometricLabel={biometricCap.label}

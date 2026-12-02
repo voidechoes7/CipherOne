@@ -62,9 +62,11 @@ export interface ImportSummary {
 
 export interface ExportSummary {
   path: string;
+  file_name: string;
   entry_count: number;
   travel_only: boolean;
   format: string;
+  encrypted_content: string;
 }
 
 export interface BackupVerificationReport {
@@ -85,6 +87,7 @@ interface AndroidKeystoreBridgeWindow {
     isHardwareKeystoreAvailable: () => boolean;
     hasDevicePepper: () => boolean;
     getOrCreateDevicePepper: () => string;
+    saveEncryptedBackup?: (fileName: string, content: string) => boolean;
   };
 }
 
@@ -112,6 +115,32 @@ export function getAndroidHardwarePepper(): string | null {
   } catch {
     return null;
   }
+}
+
+export function saveBackupToAndroidSaf(fileName: string, encryptedContent: string): boolean {
+  if (typeof window === "undefined") return false;
+  const bridge = (window as unknown as AndroidKeystoreBridgeWindow).CipherKeysKeystore;
+  if (!bridge?.saveEncryptedBackup) return false;
+  try {
+    return bridge.saveEncryptedBackup(fileName, encryptedContent);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads any browser/WebView File (including Android SAF content:// files) into a standard Base64 string.
+ */
+export async function fileToBase64(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
 }
 
 export async function keysDefaultVaultPath(): Promise<string> {
@@ -223,6 +252,20 @@ export async function keysImportUriText(
   return invoke<ImportSummary>("keys_import_uri_text", { text, markTravel });
 }
 
+export async function keysImportBytes(params: {
+  bytesB64: string;
+  passphrase?: string | null;
+  devicePepperB64?: string | null;
+  markTravel: boolean;
+}): Promise<ImportSummary> {
+  return invoke<ImportSummary>("keys_import_bytes", {
+    bytesB64: params.bytesB64,
+    passphrase: params.passphrase ?? null,
+    devicePepperB64: params.devicePepperB64 ?? null,
+    markTravel: params.markTravel,
+  });
+}
+
 export async function keysImportFile(params: {
   path: string;
   passphrase?: string | null;
@@ -260,6 +303,18 @@ export async function keysExportAegisEncrypted(params: {
     destPath: params.destPath ?? null,
     exportPassphrase: params.exportPassphrase,
     travelOnly: params.travelOnly,
+  });
+}
+
+export async function keysVerifyBackupBytes(params: {
+  bytesB64: string;
+  passphrase: string;
+  devicePepperB64?: string | null;
+}): Promise<BackupVerificationReport> {
+  return invoke<BackupVerificationReport>("keys_verify_backup_bytes", {
+    bytesB64: params.bytesB64,
+    passphrase: params.passphrase,
+    devicePepperB64: params.devicePepperB64 ?? null,
   });
 }
 

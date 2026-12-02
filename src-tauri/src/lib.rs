@@ -336,9 +336,11 @@ pub fn run() {
             keys::keys_increment_hotp,
             keys::keys_reveal_otpauth_uri,
             keys::keys_import_uri_text,
+            keys::keys_import_bytes,
             keys::keys_import_file,
             keys::keys_export_ckeys,
             keys::keys_export_aegis_encrypted,
+            keys::keys_verify_backup_bytes,
             keys::keys_verify_backup_file,
         ])
         .run(tauri::generate_context!())
