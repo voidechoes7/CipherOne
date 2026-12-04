@@ -227,6 +227,7 @@ pub fn run() {
             vault::commands::vault_compress_paths_to_zip,
             vault::commands::vault_compress_paths_to_7z,
             vault::commands::vault_extract_archive,
+            vault::commands::vault_extract_archive_parts,
             vault::commands::vault_list_backup_profiles,
             vault::commands::vault_save_backup_profile,
             vault::commands::vault_delete_backup_profile,

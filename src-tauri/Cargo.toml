@@ -26,6 +26,7 @@ cvz-core = { path = "../crates/cvz-core" }
 dirs = "5"
 hex.workspace = true
 rand_core.workspace = true
+rar-rs = "0.18"
 serde.workspace = true
 serde_json.workspace = true
 sevenz-rust = { version = "0.6", features = ["compress", "aes256"] }

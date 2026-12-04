@@ -250,12 +250,16 @@ pub fn sign_list_identities(
         }
         if let Ok(raw) = fs::read_to_string(&path) {
             if let Ok(parsed) = serde_json::from_str::<EncryptedIdentityFile>(&raw) {
+                let post_quantum = parsed.version >= 2 && parsed.pq_public_key_b64.is_some();
                 out.push(IdentitySummary {
                     unlocked: unlocked_guard.contains_key(&parsed.id),
                     id: parsed.id,
                     label: parsed.label,
                     created_utc: parsed.created_utc,
+                    algorithm: parsed.algorithm,
+                    post_quantum,
                     public_key_b64: parsed.public_key_b64,
+                    pq_public_key_b64: parsed.pq_public_key_b64,
                     fingerprint: parsed.fingerprint,
                 });
             }

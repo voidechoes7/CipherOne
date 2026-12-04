@@ -222,9 +222,24 @@ export interface Backend {
     dstPath?: string;
   }): Promise<string>;
   importArchive(vaultId: string, srcArchivePath: string, dstVaultDir: string): Promise<number>;
-  compressPathsToZip(paths: string[], dstZipPath?: string, password?: string): Promise<string>;
-  compressPathsTo7z(paths: string[], dst7zPath?: string, password?: string): Promise<string>;
+  compressPathsToZip(
+    paths: string[],
+    dstZipPath?: string,
+    password?: string,
+    volumeSizeBytes?: number
+  ): Promise<string>;
+  compressPathsTo7z(
+    paths: string[],
+    dst7zPath?: string,
+    password?: string,
+    volumeSizeBytes?: number
+  ): Promise<string>;
   extractArchive(srcArchivePath: string, dstDir?: string, password?: string): Promise<string>;
+  extractArchiveParts(
+    srcArchivePaths: string[],
+    dstDir?: string,
+    password?: string
+  ): Promise<string>;
   listBackupProfiles(): Promise<BackupProfileSummary[]>;
   saveBackupProfile(input: BackupProfileInput): Promise<BackupProfileSummary>;
   deleteBackupProfile(profileId: string): Promise<boolean>;
@@ -242,6 +257,7 @@ export interface Backend {
   pickFileToImport(): Promise<string | null>;
   pickFilesToImport(): Promise<string[]>;
   pickArchiveFile(): Promise<string | null>;
+  pickArchiveFiles(): Promise<string[]>;
   pickExportDestination(defaultName: string): Promise<string | null>;
 }
 
@@ -361,21 +377,29 @@ const tauriBackend: Backend = {
     }),
   importArchive: (vaultId, srcArchivePath, dstVaultDir) =>
     invoke<number>("vault_import_archive", { vaultId, srcArchivePath, dstVaultDir }),
-  compressPathsToZip: (paths, dstZipPath, password) =>
+  compressPathsToZip: (paths, dstZipPath, password, volumeSizeBytes) =>
     invoke<string>("vault_compress_paths_to_zip", {
       srcPaths: paths,
       dstZipPath: dstZipPath ?? null,
       password: password && password.length > 0 ? password : null,
+      volumeSizeBytes: volumeSizeBytes && volumeSizeBytes > 0 ? volumeSizeBytes : null,
     }),
-  compressPathsTo7z: (paths, dst7zPath, password) =>
+  compressPathsTo7z: (paths, dst7zPath, password, volumeSizeBytes) =>
     invoke<string>("vault_compress_paths_to_7z", {
       srcPaths: paths,
       dst7zPath: dst7zPath ?? null,
       password: password && password.length > 0 ? password : null,
+      volumeSizeBytes: volumeSizeBytes && volumeSizeBytes > 0 ? volumeSizeBytes : null,
     }),
   extractArchive: (srcArchivePath, dstDir, password) =>
     invoke<string>("vault_extract_archive", {
       srcArchivePath,
+      dstDir: dstDir ?? null,
+      password: password && password.length > 0 ? password : null,
+    }),
+  extractArchiveParts: (srcArchivePaths, dstDir, password) =>
+    invoke<string>("vault_extract_archive_parts", {
+      srcArchivePaths,
       dstDir: dstDir ?? null,
       password: password && password.length > 0 ? password : null,
     }),
@@ -473,12 +497,50 @@ const tauriBackend: Backend = {
       const res = await open({
         directory: false,
         multiple: false,
-        title: "Select .zip or .7z archive",
-        filters: [{ name: "Archives (.zip, .7z)", extensions: ["zip", "7z"] }],
+        title: "Select .zip, .7z, .rar, or .001 volume",
+        filters: isMobileUserAgent()
+          ? undefined
+          : [
+              {
+                name: "Archives & Split Volumes (.zip, .7z, .rar, .001)",
+                extensions: ["zip", "7z", "rar", "001", "002", "003", "r00", "r01"],
+              },
+              { name: "All Files", extensions: ["*"] },
+            ],
       });
       return typeof res === "string" ? res : null;
     } catch {
       return null;
+    }
+  },
+  pickArchiveFiles: async () => {
+    if (isIosUserAgent()) {
+      try {
+        const paths = await invoke<string[]>("cipherone_pick_ios_files", { multiple: true });
+        return Array.isArray(paths) ? paths.filter(Boolean) : [];
+      } catch {
+        // fallback below
+      }
+    }
+    try {
+      const res = await open({
+        directory: false,
+        multiple: true,
+        title: "Select all archive volume parts (.001, .002... / .part1.rar...)",
+        filters: isMobileUserAgent()
+          ? undefined
+          : [
+              {
+                name: "Archives & Split Volumes",
+                extensions: ["zip", "7z", "rar", "001", "002", "003", "004", "005", "r00", "r01"],
+              },
+              { name: "All Files", extensions: ["*"] },
+            ],
+      });
+      if (Array.isArray(res)) return res;
+      return typeof res === "string" ? [res] : [];
+    } catch {
+      return [];
     }
   },
   pickExportDestination: async (defaultName) => {
@@ -722,6 +784,7 @@ function createBrowserMockBackend(): Backend {
     compressPathsToZip: async () => "/synthetic/CipherVault/archives/archive.zip",
     compressPathsTo7z: async () => "/synthetic/CipherVault/archives/archive.7z",
     extractArchive: async () => "/synthetic/CipherVault/exports/extracted",
+    extractArchiveParts: async () => "/synthetic/CipherVault/exports/extracted",
     listBackupProfiles: async () => [...backupProfiles],
     saveBackupProfile: async (input) => {
       const created: BackupProfileSummary = {
@@ -772,6 +835,7 @@ function createBrowserMockBackend(): Backend {
     pickFileToImport: async () => "/synthetic/sample.txt",
     pickFilesToImport: async () => ["/synthetic/sample.txt"],
     pickArchiveFile: async () => "/synthetic/sample.zip",
+    pickArchiveFiles: async () => ["/synthetic/sample.7z.001", "/synthetic/sample.7z.002"],
     pickExportDestination: async (name) => `/synthetic/export/${name}`,
   };
 }

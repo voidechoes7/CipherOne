@@ -733,7 +733,7 @@ pub fn generate_recovery_kit_pdf(
             "EMERGENCY INSTRUCTIONS / NOTES",
         );
         let notes_text = if req.emergency_notes.trim().is_empty() {
-            "Install CipherOne (offline) on iOS, Android, Windows, or Linux to decrypt CVZ/KDBX vaults or verify Ed25519 signatures."
+            "Install CipherOne (offline) on iOS, Android, Windows, or Linux to decrypt CVZ/KDBX vaults or verify Ed25519 + ML-DSA-87 PQ signatures."
         } else {
             req.emergency_notes.trim()
         };

@@ -1,7 +1,7 @@
 {
   "name": "cipherone",
   "private": true,
-  "version": "1.7.2",
+  "version": "1.8.0",
   "type": "module",
   "description": "CipherOne — Unified Offline-First Cybersecurity Master App (CipherVault Fortress + CipherPass KDBX4/PQ + CipherGenX)",
   "scripts": {

@@ -45,13 +45,18 @@ interface IdentitySummary {
   id: string;
   label: string;
   created_utc: string;
+  algorithm: string;
+  post_quantum: boolean;
   public_key_b64: string;
+  pq_public_key_b64?: string | null;
   fingerprint: string;
   unlocked: boolean;
 }
 
 interface VerifyMessageResult {
   valid: boolean;
+  algorithm: string;
+  post_quantum: boolean;
   signer_label: string;
   public_key_b64: string;
   fingerprint: string;
@@ -65,6 +70,7 @@ interface DetachedFileSignature {
   algorithm: string;
   signer_label: string;
   public_key_b64: string;
+  pq_public_key_b64?: string | null;
   fingerprint: string;
   timestamp_utc: string;
   file_name: string;
@@ -72,6 +78,7 @@ interface DetachedFileSignature {
   sha256_hex: string;
   blake3_hex: string;
   signature_b64: string;
+  pq_signature_b64?: string | null;
 }
 
 interface SignedFileOutput {
@@ -81,6 +88,8 @@ interface SignedFileOutput {
 
 interface VerifyFileResult {
   valid: boolean;
+  algorithm: string;
+  post_quantum: boolean;
   signer_label: string;
   public_key_b64: string;
   fingerprint: string;
@@ -596,12 +605,12 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
                 <h1 className="text-base font-extrabold tracking-tight sm:text-lg">
                   Cipher<span className="hub-accent-text">Sign</span>
                 </h1>
-                <span className="hub-glass-pill rounded-full px-2 py-0.5 font-mono text-[10px] font-bold">
-                  Ed25519
+                <span className="hub-glass-pill rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                  PQ · Ed25519 + ML-DSA-87
                 </span>
               </div>
               <p className="hub-muted text-[11px]">
-                Firmas Digitales Offline · SHA-256 / SHA-512 / BLAKE3
+                Firmas Post-Cuánticas (NIST FIPS 204 · CNSA 2.0) · SHA-512 / BLAKE3
               </p>
             </div>
           </div>
@@ -727,7 +736,9 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <Plus className="h-4 w-4 hub-accent-text" />
-                  <h2 className="text-sm font-bold">Nueva Identidad Ed25519 (Cifrada con Argon2id)</h2>
+                  <h2 className="text-sm font-bold">
+                    Nueva Identidad Híbrida Post-Cuántica (Ed25519 + ML-DSA-87 · Argon2id)
+                  </h2>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                   <input
@@ -848,8 +859,26 @@ export const CipherSignApp: React.FC<CipherSignModuleProps> = ({
                         </div>
                       </div>
 
-                      <div className="hub-glass-subtle break-all rounded-xl px-3 py-2 font-mono text-[10px] hub-muted">
-                        Ed25519 Public Key: {item.public_key_b64}
+                      <div className="hub-glass-subtle space-y-1 break-all rounded-xl px-3 py-2 font-mono text-[10px] hub-muted">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                              item.post_quantum
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : "bg-amber-500/20 text-amber-300"
+                            }`}
+                          >
+                            {item.post_quantum
+                              ? "CNSA 2.0 · Ed25519 + ML-DSA-87 (FIPS 204)"
+                              : "Legacy · Ed25519 (Clásica)"}
+                          </span>
+                        </div>
+                        <div>Ed25519 Public Key: {item.public_key_b64}</div>
+                        {item.pq_public_key_b64 && (
+                          <div>
+                            ML-DSA-87 Public Key (2,592 B): {item.pq_public_key_b64.slice(0, 64)}…
+                          </div>
+                        )}
                       </div>
 
                       {unlockTargetId === item.id && (

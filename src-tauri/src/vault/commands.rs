@@ -1300,6 +1300,7 @@ pub async fn vault_compress_paths_to_zip(
     src_paths: Vec<String>,
     dst_zip_path: Option<String>,
     password: Option<String>,
+    volume_size_bytes: Option<u64>,
 ) -> Result<String, String> {
     state.touch();
     let password = password.map(Zeroizing::new);
@@ -1309,21 +1310,28 @@ pub async fn vault_compress_paths_to_zip(
             .join(format!("cipherone-archive-{}.zip", timestamp_slug())),
     };
     path_guard::reject_symlink(&dst)?;
-    let dst_out = dst.to_string_lossy().to_string();
     let mut materialized = Vec::with_capacity(src_paths.len());
     for raw in src_paths {
         materialized.push(materialize_source_for_read(&app, &raw)?);
     }
     tauri::async_runtime::spawn_blocking(move || {
         let paths: Vec<PathBuf> = materialized.iter().map(|(p, _, _)| p.clone()).collect();
-        let res = archive::zip_paths_to_file_with_password(
+        let res = archive::zip_paths_to_volumes_with_password(
             &paths,
             &dst,
             password.as_deref().map(String::as_str),
+            volume_size_bytes,
         );
         drop(materialized);
-        res?;
-        Ok(dst_out)
+        let outcome = res?;
+        if outcome.volume_count > 1 {
+            Ok(format!(
+                "{} ({} volumes created)",
+                outcome.primary_path, outcome.volume_count
+            ))
+        } else {
+            Ok(outcome.primary_path)
+        }
     })
     .await
     .map_err(|_| "background task failed".to_string())?
@@ -1336,6 +1344,7 @@ pub async fn vault_compress_paths_to_7z(
     src_paths: Vec<String>,
     dst_7z_path: Option<String>,
     password: Option<String>,
+    volume_size_bytes: Option<u64>,
 ) -> Result<String, String> {
     state.touch();
     let password = password.map(Zeroizing::new);
@@ -1345,21 +1354,28 @@ pub async fn vault_compress_paths_to_7z(
             .join(format!("cipherone-archive-{}.7z", timestamp_slug())),
     };
     path_guard::reject_symlink(&dst)?;
-    let dst_out = dst.to_string_lossy().to_string();
     let mut materialized = Vec::with_capacity(src_paths.len());
     for raw in src_paths {
         materialized.push(materialize_source_for_read(&app, &raw)?);
     }
     tauri::async_runtime::spawn_blocking(move || {
         let paths: Vec<PathBuf> = materialized.iter().map(|(p, _, _)| p.clone()).collect();
-        let res = archive::sevenz_paths_to_file_with_password(
+        let res = archive::sevenz_paths_to_volumes_with_password(
             &paths,
             &dst,
             password.as_deref().map(String::as_str),
+            volume_size_bytes,
         );
         drop(materialized);
-        res?;
-        Ok(dst_out)
+        let outcome = res?;
+        if outcome.volume_count > 1 {
+            Ok(format!(
+                "{} ({} volumes created)",
+                outcome.primary_path, outcome.volume_count
+            ))
+        } else {
+            Ok(outcome.primary_path)
+        }
     })
     .await
     .map_err(|_| "background task failed".to_string())?
@@ -1392,6 +1408,50 @@ pub async fn vault_extract_archive(
     tauri::async_runtime::spawn_blocking(move || {
         let _guard = (_tmp_guard, _staged_guard);
         archive::extract_archive_auto(&src, &dst, password.as_deref().map(String::as_str))?;
+        Ok(dst_out)
+    })
+    .await
+    .map_err(|_| "background task failed".to_string())?
+}
+
+#[tauri::command]
+pub async fn vault_extract_archive_parts(
+    app: AppHandle,
+    state: State<'_, VaultAppState>,
+    src_archive_paths: Vec<String>,
+    dst_dir: Option<String>,
+    password: Option<String>,
+) -> Result<String, String> {
+    state.touch();
+    if src_archive_paths.is_empty() {
+        return Err("Select at least one archive or volume part".to_string());
+    }
+    let password = password.map(Zeroizing::new);
+    let mut materialized = Vec::with_capacity(src_archive_paths.len());
+    for raw in src_archive_paths {
+        materialized.push(materialize_source_for_read(&app, &raw)?);
+    }
+    let first_stem = materialized[0]
+        .0
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("extracted")
+        .to_string();
+    let dst = match dst_dir.filter(|s| !s.trim().is_empty()) {
+        Some(p) => resolve_io_path(&app, &p)?,
+        None => {
+            registry::default_exports_root()?.join(format!("{first_stem}-{}", timestamp_slug()))
+        }
+    };
+    path_guard::reject_symlink(&dst)?;
+    let dst_out = dst.to_string_lossy().to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths: Vec<PathBuf> = materialized.iter().map(|(p, _, _)| p.clone()).collect();
+        let res =
+            archive::extract_archive_parts(&paths, &dst, password.as_deref().map(String::as_str));
+        drop(materialized);
+        res?;
         Ok(dst_out)
     })
     .await
